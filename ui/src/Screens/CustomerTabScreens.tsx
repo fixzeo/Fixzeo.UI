@@ -1,10 +1,10 @@
 import { useAuth, useBookingQuery } from '@fixzeo/api-client';
 import { LANGUAGE_LABELS, LANGUAGES, useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatIndianMobile, formatRupees } from '@fixzeo/shared';
-import { AppText, Button, EmptyBookingsArt, useTheme } from '@fixzeo/ui';
+import { AppText, Button, EmptyBookingsArt, NEUTRAL_ART_CARD, ServiceArt, useTheme } from '@fixzeo/ui';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Check, ChevronRight, LogOut, MapPin, Search, X } from 'lucide-react-native';
+import { Check, ChevronRight, Languages, LogOut, MapPin, Plus, Search, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BOOKABLE_TRADES, useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
 import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
-import { getServiceIcon } from '../Booking/ServiceIcons';
+import { getServiceArt } from '../Booking/ServiceIcons';
+import { IconBadge, Panel } from '../Components/Surfaces';
 import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
 /** Page frame for a tab: safe area, padded scroll, big title. */
@@ -20,7 +21,7 @@ function TabPage({ title, children, header }: { title: string; children: React.R
   const { colors, spacing } = useTheme();
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
-      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md }}>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.lg }}>
         <AppText variant="title" accessibilityRole="header">
           {title}
         </AppText>
@@ -28,12 +29,25 @@ function TabPage({ title, children, header }: { title: string; children: React.R
       </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'], gap: spacing.lg }}
+        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing['3xl'] * 2, gap: spacing.lg }}
         showsVerticalScrollIndicator={false}
       >
         {children}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Small muted card heading with an icon in a soft circle. */
+function CardLabel({ icon, label }: { icon: React.ReactNode; label: string }) {
+  const { spacing } = useTheme();
+  return (
+    <View style={[styles.row, { gap: spacing.sm }]}>
+      <IconBadge icon={icon} size={30} />
+      <AppText variant="label" tone="muted">
+        {label}
+      </AppText>
+    </View>
   );
 }
 
@@ -44,9 +58,11 @@ export function ServicesTabScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { language } = useLanguage();
-  const { colors, spacing, radius } = useTheme();
+  const { colors, spacing, radius, typography, shadows } = useTheme();
   const { catalog, loading, startQuickFix, startWithService, startProblem } = useBookingDraft();
   const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [filter, setFilter] = useState<BookableTrade | 'all'>('all');
 
   const q = query.trim().toLowerCase();
   const groups = useMemo(
@@ -69,43 +85,92 @@ export function ServicesTabScreen() {
     router.push({ pathname: '/book/[trade]', params: { trade } });
   };
 
+  const shown = filter === 'all' ? groups : groups.filter((g) => g.trade === filter);
+
   return (
     <TabPage
       title={t('servicesTab.title')}
       header={
-        <View
-          style={[
-            styles.row,
-            {
-              gap: spacing.sm,
-              paddingHorizontal: spacing.md,
-              borderRadius: radius.pill,
-              backgroundColor: colors.surface,
-              borderWidth: 1,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <Search color={colors.textFaint} size={20} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('servicesTab.search')}
-            placeholderTextColor={colors.textFaint}
-            accessibilityLabel={t('servicesTab.search')}
-            style={[styles.search, { color: colors.text }]}
-          />
-          {query ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('servicesTab.clearSearch')} onPress={() => setQuery('')} hitSlop={8}>
-              <X color={colors.textFaint} size={18} />
-            </Pressable>
-          ) : null}
+        <View style={{ gap: spacing.md }}>
+          <View
+            style={[
+              styles.row,
+              {
+                gap: spacing.sm,
+                paddingHorizontal: spacing.lg,
+                borderRadius: radius.pill,
+                borderWidth: 1.5,
+                borderColor: focused ? colors.primary : colors.border,
+                backgroundColor: colors.surface,
+                boxShadow: focused ? `0px 0px 0px 4px ${colors.primarySoft}` : shadows.card,
+              },
+            ]}
+          >
+            <Search color={focused ? colors.primary : colors.textFaint} size={20} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={t('servicesTab.search')}
+              placeholderTextColor={colors.textFaint}
+              accessibilityLabel={t('servicesTab.search')}
+              style={[styles.search, { color: colors.text, fontFamily: typography.body.fontFamily }]}
+            />
+            {query ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('servicesTab.clearSearch')}
+                onPress={() => setQuery('')}
+                hitSlop={8}
+                style={[styles.clear, { backgroundColor: colors.surfaceRaised }]}
+              >
+                <X color={colors.textMuted} size={16} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          {/* Trade filter: narrows the list below to one trade */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0, marginHorizontal: -spacing.lg }}
+            contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}
+          >
+            {(['all', ...BOOKABLE_TRADES] as const).map((key) => {
+              const active = filter === key;
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilter(key)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    styles.chip,
+                    {
+                      gap: spacing.xs,
+                      borderRadius: radius.pill,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary : pressed ? colors.primarySoft : colors.surface,
+                    },
+                  ]}
+                >
+                  {key === 'all' ? null : <ServiceArt kind={key} size={22} />}
+                  <AppText variant="label" style={{ color: active ? colors.onPrimary : colors.text, fontSize: 14, lineHeight: 18 }}>
+                    {key === 'all' ? t('servicesTab.all') : t(`trades.${key}`)}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
       }
     >
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
-      {!loading && groups.length === 0 ? (
-        <View style={{ gap: spacing.md, alignItems: 'center', marginTop: spacing.xl }}>
+      {!loading && shown.length === 0 ? (
+        <Panel style={{ gap: spacing.lg, alignItems: 'center', paddingVertical: spacing['2xl'] }}>
+          <IconBadge icon={<Search color={colors.primary} size={24} />} size={56} />
           <AppText tone="muted" align="center">
             {t('servicesTab.noResults')}
           </AppText>
@@ -117,48 +182,88 @@ export function ServicesTabScreen() {
               router.push('/book/problem');
             }}
           />
-        </View>
+        </Panel>
       ) : null}
-      {groups.map((g) => (
-        <View
-          key={g.trade}
-          style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg }]}
-        >
-          <Pressable accessibilityRole="button" onPress={() => open(g.trade)} style={[styles.row, { gap: spacing.md, marginBottom: spacing.md }]}>
-            <TradeIcon trade={g.trade} size={40} filled />
-            <AppText variant="heading" style={{ flex: 1 }}>
-              {t(`trades.${g.trade}`)}
-            </AppText>
-            <ChevronRight color={colors.textFaint} size={20} />
-          </Pressable>
-          <View style={[styles.grid, { rowGap: spacing.lg }]}>
-            {g.services.map((s) => {
-              const Icon = getServiceIcon(s.code, s.trade);
-              const name = getLocalizedText(s.name, language);
-              return (
-                <Pressable
-                  key={s.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${name}, ${formatRupees(s.pricePaise)}`}
-                  onPress={() => open(g.trade, s.id)}
-                  style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.7 : 1 }]}
-                >
-                  <View style={[styles.box, { borderRadius: radius.md, backgroundColor: colors.primarySoft }]}>
-                    <Icon color={colors.primary} size={24} />
-                  </View>
-                  <AppText variant="caption" align="center" numberOfLines={2} style={{ fontWeight: '500' }}>
-                    {name}
-                  </AppText>
-                  <AppText variant="caption" tone="faint" align="center" style={{ fontSize: 11 }}>
-                    {formatRupees(s.pricePaise)}
-                  </AppText>
-                </Pressable>
-              );
-            })}
+      {shown.map((g) => {
+        const pairs: (typeof g.services)[] = [];
+        for (let i = 0; i < g.services.length; i += 2) pairs.push(g.services.slice(i, i + 2));
+        return (
+          <View key={g.trade} style={{ gap: spacing.md }}>
+            <View style={[styles.row, { gap: spacing.md }]}>
+              <TradeIcon trade={g.trade} size={40} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="heading" accessibilityRole="header">
+                  {t(`trades.${g.trade}`)}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  {t('book.services.count', { count: g.services.length })}
+                </AppText>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t('home.seeAll')}: ${t(`trades.${g.trade}`)}`}
+                onPress={() => open(g.trade)}
+                hitSlop={8}
+                style={({ pressed }) => [styles.row, { gap: 2, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <AppText variant="label" tone="primary">
+                  {t('home.seeAll')}
+                </AppText>
+                <ChevronRight color={colors.primaryText} size={16} />
+              </Pressable>
+            </View>
+            {pairs.map((pair) => (
+              <View key={pair[0]!.id} style={[styles.row, { gap: spacing.md, alignItems: 'stretch' }]}>
+                {pair.map((svc) => (
+                  <ServiceCard
+                    key={svc.id}
+                    trade={g.trade}
+                    code={svc.code}
+                    name={getLocalizedText(svc.name, language)}
+                    price={svc.pricePaise}
+                    onPress={() => open(g.trade, svc.id)}
+                  />
+                ))}
+                {pair.length === 1 ? <View style={{ flex: 1 }} /> : null}
+              </View>
+            ))}
+          </View>
+        );
+      })}
+    </TabPage>
+  );
+}
+
+/** A service as a picture card: the illustration on a grey card, then name, price and a "+". */
+function ServiceCard({ trade, code, name, price, onPress }: { trade: BookableTrade; code: string; name: string; price: number; onPress: () => void }) {
+  const { colors, spacing, radius, shadows } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${formatRupees(price)}`}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.card,
+        { borderRadius: radius.lg, backgroundColor: colors.surface, boxShadow: shadows.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
+      ]}
+    >
+      <View style={[styles.cardArt, { backgroundColor: NEUTRAL_ART_CARD.bg }]}>
+        <ServiceArt kind={getServiceArt(code, trade)} size={104} neutral />
+      </View>
+      <View style={{ flex: 1, padding: spacing.md, gap: spacing.sm, justifyContent: 'space-between' }}>
+        <AppText variant="bodyStrong" numberOfLines={2} style={{ fontSize: 15, lineHeight: 20 }}>
+          {name}
+        </AppText>
+        <View style={[styles.row, { justifyContent: 'space-between' }]}>
+          <AppText variant="number" style={{ fontSize: 16, lineHeight: 22 }}>
+            {formatRupees(price)}
+          </AppText>
+          <View style={[styles.plus, { backgroundColor: colors.primarySoft }]}>
+            <Plus color={colors.primaryText} size={16} strokeWidth={2.5} />
           </View>
         </View>
-      ))}
-    </TabPage>
+      </View>
+    </Pressable>
   );
 }
 
@@ -177,21 +282,21 @@ export function BookingsTabScreen() {
     <TabPage title={t('bookings.title')}>
       {list.loading && !list.data ? <ActivityIndicator color={colors.primary} /> : null}
       {list.error && !list.data ? (
-        <View style={{ gap: spacing.lg }}>
+        <Panel style={{ gap: spacing.lg }}>
           <AppText tone="muted" align="center">
             {t(getBookingErrorMessageKey(list.error))}
           </AppText>
           <Button variant="secondary" label={t('common.retry')} onPress={reload} />
-        </View>
+        </Panel>
       ) : null}
       {list.data && list.data.length === 0 ? (
-        <View style={{ gap: spacing.lg, alignItems: 'center', marginTop: spacing.xl }}>
+        <Panel style={{ gap: spacing.lg, alignItems: 'center', paddingVertical: spacing['2xl'] }}>
           <EmptyBookingsArt width={160} />
           <AppText tone="muted" align="center">
             {t('bookings.empty')}
           </AppText>
           <Button label={t('bookings.emptyCta')} onPress={() => router.navigate('/services')} />
-        </View>
+        </Panel>
       ) : null}
       {list.data?.map((b) => (
         <BookingCard key={b.id} booking={b} onPress={() => router.push({ pathname: '/bookings/[id]', params: { id: b.id } })} />
@@ -212,27 +317,29 @@ export function AccountTabScreen() {
   const [busy, setBusy] = useState(false);
   const name = account?.fullName ?? '';
 
-  const card = [styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg }];
-
   return (
     <TabPage title={t('account.title')}>
-      <View style={[...card, styles.row, { gap: spacing.lg }]}>
-        <View style={[styles.avatar, { backgroundColor: colors.primary, borderRadius: radius.pill }]}>
-          <AppText variant="title" tone="onPrimary">
+      {/* Profile */}
+      <View style={[styles.row, { gap: spacing.lg, backgroundColor: colors.ink, borderRadius: radius.xl, padding: spacing.xl }]}>
+        <View style={[styles.avatar, { backgroundColor: colors.surfaceRaised }]}>
+          <AppText variant="title" tone="primary">
             {(name[0] ?? 'F').toUpperCase()}
           </AppText>
         </View>
-        <View style={{ flex: 1 }}>
-          <AppText variant="heading">{name}</AppText>
-          {session ? <AppText tone="muted">{formatIndianMobile(session.phone)}</AppText> : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="heading" style={{ color: colors.onInk }}>
+            {name}
+          </AppText>
+          {session ? (
+            <AppText style={{ color: colors.onInkMuted, fontVariant: ['tabular-nums'] }}>{formatIndianMobile(session.phone)}</AppText>
+          ) : null}
         </View>
       </View>
 
-      <View style={[...card, { gap: spacing.md }]}>
-        <AppText variant="label" tone="muted" style={styles.upper}>
-          {t('account.language')}
-        </AppText>
-        <View style={[styles.row, { gap: spacing.sm }]}>
+      {/* Language */}
+      <Panel style={{ gap: spacing.md }}>
+        <CardLabel icon={<Languages color={colors.primary} size={16} />} label={t('account.language')} />
+        <View accessibilityRole="radiogroup" style={[styles.row, { gap: spacing.sm }]}>
           {LANGUAGES.map((lang) => {
             const selected = lang === language;
             return (
@@ -241,44 +348,44 @@ export function AccountTabScreen() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
                 onPress={() => setLanguage(lang)}
-                style={[
+                style={({ pressed }) => [
                   styles.langOption,
                   {
                     borderRadius: radius.md,
-                    padding: spacing.md,
+                    paddingHorizontal: spacing.lg,
+                    borderWidth: 1.5,
                     borderColor: selected ? colors.primary : colors.border,
-                    backgroundColor: selected ? colors.primarySoft : colors.surface,
+                    backgroundColor: selected ? colors.primary : pressed ? colors.primarySoft : colors.surface,
                   },
                 ]}
               >
-                <AppText variant="bodyStrong" tone={selected ? 'primary' : 'default'}>
+                <AppText variant="bodyStrong" tone={selected ? 'onPrimary' : 'default'}>
                   {LANGUAGE_LABELS[lang]}
                 </AppText>
-                {selected ? <Check color={colors.primary} size={18} /> : null}
+                {selected ? <Check color={colors.onPrimary} size={18} /> : null}
               </Pressable>
             );
           })}
         </View>
-      </View>
+      </Panel>
 
+      {/* Saved addresses */}
       {homes.length ? (
-        <View style={[...card, { gap: spacing.md }]}>
-          <AppText variant="label" tone="muted" style={styles.upper}>
-            {t('account.address')}
-          </AppText>
-          {homes.map((h) => (
-            <View key={h.id} style={[styles.row, { gap: spacing.sm, alignItems: 'flex-start' }]}>
-              <MapPin color={colors.primary} size={18} />
-              <View style={{ flex: 1 }}>
-                <AppText variant="bodyStrong">{translateHomeLabel(h.label, t)}</AppText>
-                <AppText tone="muted">
-                  {h.addressLine}
-                  {h.landmark ? `, ${h.landmark}` : ''} – {h.pincode}
-                </AppText>
-              </View>
+        <Panel style={{ gap: spacing.md }}>
+          <CardLabel icon={<MapPin color={colors.primary} size={16} />} label={t('account.address')} />
+          {homes.map((h, i) => (
+            <View
+              key={h.id}
+              style={{ gap: 2, paddingTop: i ? spacing.md : 0, borderTopWidth: i ? 1 : 0, borderColor: colors.border }}
+            >
+              <AppText variant="bodyStrong">{translateHomeLabel(h.label, t)}</AppText>
+              <AppText tone="muted">
+                {h.addressLine}
+                {h.landmark ? `, ${h.landmark}` : ''} – {h.pincode}
+              </AppText>
             </View>
           ))}
-        </View>
+        </Panel>
       ) : null}
 
       <Button
@@ -305,12 +412,12 @@ export function AccountTabScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  search: { flex: 1, minHeight: 46, fontSize: 16 },
-  card: { borderWidth: 1 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  tile: { width: '33.33%', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
-  box: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  langOption: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, minHeight: 48 },
-  upper: { textTransform: 'uppercase' },
+  search: { flex: 1, minHeight: 50, fontSize: 16 },
+  chip: { minHeight: 38, paddingHorizontal: 14, borderWidth: 1 },
+  card: { flex: 1, overflow: 'hidden' },
+  cardArt: { height: 108, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  clear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  langOption: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
 });

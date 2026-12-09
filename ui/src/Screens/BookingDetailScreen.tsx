@@ -9,7 +9,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
-import { BookingCard, Card, BookingStatusChip, TradeIcon } from '../Booking/BookingComponents';
+import { BookingStatusChip, TradeIcon } from '../Booking/BookingComponents';
+import { IconBadge, Panel } from '../Components/Surfaces';
 import { TopBar } from '../Components/TopBar';
 import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
@@ -99,19 +100,19 @@ export function BookingDetailScreen() {
 
       {booking.loading && !b ? <ActivityIndicator color={colors.primary} style={{ marginTop: spacing['2xl'] }} /> : null}
       {booking.error && !b ? (
-        <View style={{ gap: spacing.lg, marginTop: spacing.xl }}>
+        <Panel style={{ gap: spacing.lg, marginTop: spacing.xl }}>
           <AppText tone="muted" align="center">
             {t(getBookingErrorMessageKey(booking.error))}
           </AppText>
           <Button variant="secondary" label={t('common.retry')} onPress={booking.reload} />
-        </View>
+        </Panel>
       ) : null}
 
       {b ? (
-        <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+        <View style={{ gap: spacing.lg, marginTop: spacing.md }}>
           {confirmed && b.status !== 'cancelled' && !(live && live.status !== 'requested') ? (
-            <View style={[styles.row, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.lg, padding: spacing.lg }]}>
-              <CircleCheck color={colors.success} size={32} />
+            <View style={[styles.row, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.xl, padding: spacing.lg }]}>
+              <IconBadge icon={<CircleCheck color={colors.onPrimary} size={26} />} size={52} tone="solid" />
               <View style={{ flex: 1, gap: 2 }}>
                 <AppText variant="heading" accessibilityRole="header" style={{ color: colors.success }}>
                   {t('bookings.confirmedTitle')}
@@ -128,41 +129,45 @@ export function BookingDetailScreen() {
           {live && tracking && (live.status === 'requested' || live.status === 'matched') ? <ExpertSearchRadar live={live} /> : null}
           {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
 
-          <Card>
+          <Panel>
             <View style={[styles.rowBetween, { gap: spacing.md }]}>
               <View style={[styles.row, { gap: spacing.md, flex: 1 }]}>
-                <TradeIcon trade={b.trade} size={40} />
-                <AppText variant="bodyStrong" style={{ flex: 1 }}>
+                <TradeIcon trade={b.trade} size={44} />
+                <AppText variant="heading" style={{ flex: 1 }}>
                   {t(`trades.${b.trade}`)}
                 </AppText>
               </View>
               <BookingStatusChip status={b.status} />
             </View>
-            <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+            <View style={{ gap: spacing.md, marginTop: spacing.lg, paddingTop: spacing.lg, borderTopWidth: 1, borderColor: colors.border }}>
               {b.slotStart ? (
-                <View style={[styles.row, { gap: spacing.sm }]}>
-                  <CalendarDays color={colors.primary} size={18} />
-                  <AppText>{formatSlotTime(b.slotStart, t)}</AppText>
+                <View style={[styles.row, { gap: spacing.md }]}>
+                  <IconBadge icon={<CalendarDays color={colors.primary} size={16} />} size={32} />
+                  <AppText variant="bodyStrong">{formatSlotTime(b.slotStart, t)}</AppText>
                 </View>
               ) : b.requestedNow ? (
-                <View style={[styles.row, { gap: spacing.sm }]}>
-                  <Zap color={colors.accent} size={18} fill={colors.accent} />
-                  <AppText>{t('timing.nowLabel')}</AppText>
+                <View style={[styles.row, { gap: spacing.md }]}>
+                  <IconBadge icon={<Zap color={colors.primary} size={16} />} size={32} />
+                  <AppText variant="bodyStrong">{t('timing.nowLabel')}</AppText>
                 </View>
               ) : null}
               {b.home ? (
-                <View style={[styles.row, { gap: spacing.sm }]}>
-                  <MapPin color={colors.primary} size={18} />
+                <View style={[styles.row, { gap: spacing.md }]}>
+                  <IconBadge icon={<MapPin color={colors.primary} size={16} />} size={32} />
                   <AppText style={{ flex: 1 }}>
-                    {translateHomeLabel(b.home.label, t)} · {b.home.addressLine}
+                    {translateHomeLabel(b.home.label, t)}, {b.home.addressLine}
                   </AppText>
                 </View>
               ) : null}
             </View>
-          </Card>
+          </Panel>
 
-          <Card>
-            {b.description ? <AppText style={{ marginBottom: spacing.md }}>{b.description}</AppText> : null}
+          <Panel>
+            {b.description ? (
+              <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg }}>
+                <AppText>{b.description}</AppText>
+              </View>
+            ) : null}
             <View style={{ gap: spacing.sm }}>
               {b.items.length === 0 ? <AppText>{t('bookings.diagnosisVisit')}</AppText> : null}
               {b.items.map((i) => (
@@ -171,17 +176,22 @@ export function BookingDetailScreen() {
                     {getLocalizedText(i.name, language)}
                     {i.quantity > 1 ? ` × ${i.quantity}` : ''}
                   </AppText>
-                  <AppText>{formatRupees(i.unitPricePaise * i.quantity)}</AppText>
+                  <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(i.unitPricePaise * i.quantity)}</AppText>
                 </View>
               ))}
             </View>
-            <View style={[styles.rowBetween, { borderTopWidth: 1, borderColor: colors.border, marginTop: spacing.md, paddingTop: spacing.md }]}>
+            <View
+              style={[
+                styles.rowBetween,
+                { backgroundColor: colors.surfaceRaised, borderRadius: radius.md, marginTop: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+              ]}
+            >
               <AppText variant="bodyStrong">{t('book.review.total')}</AppText>
-              <AppText variant="heading">
+              <AppText variant="number" style={{ fontSize: 22, lineHeight: 28 }}>
                 {b.estimatePaise != null ? formatRupees(b.estimatePaise) : t('book.review.priceAfterVisit')}
               </AppText>
             </View>
-          </Card>
+          </Panel>
         </View>
       ) : null}
     </Screen>

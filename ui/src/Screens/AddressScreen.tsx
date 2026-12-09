@@ -3,10 +3,12 @@ import { useTranslation } from '@fixzeo/i18n';
 import { HOME_LABELS, buildAddressLine, validateNewHome, type HomeLabel, type NewHomeErrors } from '@fixzeo/shared';
 import { AppText, Button, Screen, SegmentedControl, TextField, useTheme } from '@fixzeo/ui';
 import { useRef, useState } from 'react';
+import { House } from 'lucide-react-native';
 import { View, type TextInputInstance } from 'react-native';
 
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 import { StepHeader } from '../Components/StepHeader';
+import { PageHeader, Panel } from '../Components/Surfaces';
 
 const LABEL_KEYS = {
   Home: 'onboarding.address.labelHome',
@@ -18,7 +20,7 @@ const LABEL_KEYS = {
 export function AddressScreen() {
   const { addHome } = useAuth();
   const { t } = useTranslation();
-  const { spacing } = useTheme();
+  const { colors, spacing } = useTheme();
   const [label, setLabel] = useState<HomeLabel>('Home');
   const [flat, setFlat] = useState('');
   const [area, setArea] = useState('');
@@ -75,16 +77,11 @@ export function AddressScreen() {
       }
     >
       <StepHeader current={2} total={2} />
-      <View style={{ gap: spacing.sm, marginBottom: spacing.xl }}>
-        <AppText variant="title" accessibilityRole="header">
-          {t('onboarding.address.title')}
-        </AppText>
-        <AppText tone="muted">{t('onboarding.address.subtitle')}</AppText>
-      </View>
+      <PageHeader icon={<House color={colors.primary} size={24} />} title={t('onboarding.address.title')} subtitle={t('onboarding.address.subtitle')} />
 
-      <View style={{ gap: spacing.lg }}>
+      <Panel style={{ gap: spacing.lg }}>
         <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
-          <AppText variant="label" tone="muted" style={{ textTransform: 'uppercase' }}>
+          <AppText variant="label" tone="muted">
             {t('onboarding.address.saveAs')}
           </AppText>
           <SegmentedControl<HomeLabel>
@@ -146,7 +143,7 @@ export function AddressScreen() {
           onSubmitEditing={submit}
           error={errors.pincode ? t('onboarding.address.errPincode') : null}
         />
-      </View>
+      </Panel>
     </Screen>
   );
 }

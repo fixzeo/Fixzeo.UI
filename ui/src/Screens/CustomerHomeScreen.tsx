@@ -1,44 +1,50 @@
 import { useAuth, useBookingClient, useBookingQuery, usePolling, type Booking, type LiveStatus } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees } from '@fixzeo/shared';
-import { AppText, DiagnoseArt, HomeFixArt, useTheme } from '@fixzeo/ui';
+import { formatRupees, type Trade } from '@fixzeo/shared';
+import { AppText, DiagnoseArt, NEUTRAL_ART_CARD, ServiceArt, useTheme, type ServiceArtKind } from '@fixzeo/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BadgeCheck, BadgeIndianRupee, ChevronDown, ChevronRight, LayoutGrid, MapPin, ShieldCheck, Zap } from 'lucide-react-native';
+import { setStatusBarStyle } from 'expo-status-bar';
+import { ChevronDown, ChevronRight, MapPin, Search } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { BOOKABLE_TRADES, isBookableTrade, useBookingDraft } from '../Booking/BookingDraft';
 import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
-import { POPULAR_SERVICE_CODES, getServiceIcon } from '../Booking/ServiceIcons';
+import { POPULAR_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
+import { HomeCarousel } from '../Components/HomeCarousel';
+import { JobTicket, TicketStatus } from '../Components/JobTicket';
 
 const LIVE: Booking['status'][] = ['new', 'scheduled', 'in_progress'];
 
 /**
- * Customer Home, laid out like the big Indian consumer apps: a coloured header with the
- * address and an offer banner, then white cards of round category icons and service tiles.
+ * Customer Home: one coloured top block (address, search and the swiping highlights, whose colour
+ * follows the slide), the live job card when a job is running, then white sections: trades as
+ * category tiles, popular services, "not sure" and recent bookings.
  */
 export function CustomerHomeScreen() {
   const router = useRouter();
   const { account } = useAuth();
   const { t } = useTranslation();
   const { language } = useLanguage();
-  const { colors, spacing, radius } = useTheme();
+  const { colors, spacing, radius, isDark } = useTheme();
   const { home, catalog, startQuickFix, startProblem, startWithService } = useBookingDraft();
   const bookings = useBookingQuery((c) => c.listBookings(), []);
 
   const reloadBookings = bookings.reload;
   useFocusEffect(useCallback(() => reloadBookings(), [reloadBookings]));
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle('light');
+      return () => setStatusBarStyle(isDark ? 'light' : 'dark');
+    }, [isDark]),
+  );
 
   const firstName = account?.fullName?.split(' ')[0] ?? '';
   const live = (bookings.data ?? []).find((b) => b.requestedNow && LIVE.includes(b.status));
   const recent = (bookings.data ?? []).filter((b) => b !== live).slice(0, 2);
-  const popular = POPULAR_SERVICE_CODES.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter(
-    (s): s is NonNullable<typeof s> => !!s,
-  );
+  const popular = POPULAR_SERVICE_CODES.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter((s): s is NonNullable<typeof s> => !!s);
   const fromPrice = (trade: string) => {
     const prices = catalog.filter((s) => s.trade === trade && s.jobType === 'quick_fix').map((s) => s.pricePaise);
     return prices.length ? formatRupees(Math.min(...prices)) : null;
@@ -46,164 +52,174 @@ export function CustomerHomeScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing['2xl'] }} showsVerticalScrollIndicator={false}>
-        {/* ---------------- Header: gradient, address, banner ---------------- */}
-        <View style={styles.header}>
-          <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100">
-            <Defs>
-              <LinearGradient id="hdr" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor={colors.primaryPressed} />
-                <Stop offset="1" stopColor={colors.primary} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100" height="100" fill="url(#hdr)" />
-          </Svg>
-          <SafeAreaView edges={['top']}>
-            <View style={[styles.row, { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.md }]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('tabs.account')}
-                onPress={() => router.navigate('/account')}
-                style={[styles.avatar, { borderRadius: radius.pill, backgroundColor: colors.accent }]}
-              >
-                <AppText variant="heading" style={{ color: colors.text }}>
-                  {(firstName[0] ?? 'F').toUpperCase()}
-                </AppText>
-              </Pressable>
-              <View style={{ flex: 1 }}>
-                <AppText variant="bodyStrong" tone="onPrimary" numberOfLines={1}>
-                  {firstName ? t('home.greetingName', { name: firstName }) : t('home.customer.greeting')}
-                </AppText>
-                {home ? (
-                  <Pressable onPress={() => router.navigate('/account')} style={[styles.row, { gap: 4 }]} accessibilityRole="button">
-                    <MapPin color={colors.onPrimary} size={13} />
-                    <AppText variant="caption" tone="onPrimary" numberOfLines={1} style={{ flexShrink: 1, opacity: 0.9 }}>
-                      {translateHomeLabel(home.label, t)} · {home.addressLine}
+      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl, gap: spacing.sm }} showsVerticalScrollIndicator={false}>
+        {/* ---------------- Coloured top block: address, search and swiping highlights share one background ---------------- */}
+        <HomeCarousel
+          header={
+            <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: spacing.sm }}>
+              <View style={[styles.row, { gap: spacing.md }]}>
+                <Pressable
+                  onPress={() => router.navigate('/account')}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.row, { flex: 1, gap: spacing.sm, opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <MapPin color={colors.onInk} size={20} />
+                  <View style={{ flexShrink: 1 }}>
+                    <AppText variant="heading" numberOfLines={1} style={{ color: colors.onInk }}>
+                      {home ? translateHomeLabel(home.label, t) : firstName ? t('home.greetingName', { name: firstName }) : t('home.customer.greeting')}
                     </AppText>
-                    <ChevronDown color={colors.onPrimary} size={14} />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Banner */}
-            <Animated.View
-              entering={FadeInDown.duration(450)}
-              style={[styles.row, { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing['3xl'] }]}
-            >
-              <View style={{ flex: 1, gap: spacing.sm }}>
-                <AppText variant="title" tone="onPrimary">
-                  {t('home.bannerTitle')}
-                </AppText>
-                <AppText variant="caption" tone="onPrimary" style={{ opacity: 0.85 }}>
-                  {t('home.bannerBody')}
-                </AppText>
+                    {home ? (
+                      <AppText variant="caption" numberOfLines={1} style={{ color: colors.onInkMuted }}>
+                        {home.addressLine}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  {home ? <ChevronDown color={colors.onInk} size={16} /> : null}
+                </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => router.navigate('/services')}
-                  style={({ pressed }) => [
-                    styles.bannerCta,
-                    { borderRadius: radius.pill, backgroundColor: pressed ? colors.primarySoft : colors.surface, marginTop: spacing.xs },
-                  ]}
+                  accessibilityLabel={t('tabs.account')}
+                  onPress={() => router.navigate('/account')}
+                  style={({ pressed }) => [styles.avatar, { backgroundColor: pressed ? colors.primarySoft : colors.surface }]}
                 >
-                  <Zap color={colors.primary} size={16} fill={colors.primary} />
-                  <AppText variant="bodyStrong" tone="primary">
-                    {t('home.bannerCta')}
+                  <AppText variant="heading" tone="primary">
+                    {(firstName[0] ?? 'F').toUpperCase()}
                   </AppText>
                 </Pressable>
               </View>
-              <HomeFixArt width={140} />
-            </Animated.View>
-          </SafeAreaView>
-        </View>
 
-        <View style={{ paddingHorizontal: spacing.lg, marginTop: -spacing['2xl'], gap: spacing.lg }}>
-          {/* ---------------- Live booking strip ---------------- */}
-          {live ? <LiveStrip booking={live} onPress={() => router.push({ pathname: '/bookings/[id]', params: { id: live.id } })} /> : null}
+              {/* Search: opens the Services tab, where the search box lives */}
+              <Pressable
+                accessibilityRole="search"
+                accessibilityLabel={t('servicesTab.search')}
+                onPress={() => router.navigate('/services')}
+                style={({ pressed }) => [
+                  styles.row,
+                  styles.search,
+                  {
+                    gap: spacing.sm,
+                    borderRadius: radius.pill,
+                    paddingHorizontal: spacing.lg,
+                    backgroundColor: pressed ? colors.background : colors.surface,
+                  },
+                ]}
+              >
+                <Search color={colors.textMuted} size={20} />
+                <AppText tone="faint" numberOfLines={1} style={{ flex: 1 }}>
+                  {t('servicesTab.search')}
+                </AppText>
+              </Pressable>
+            </SafeAreaView>
+          }
+          catalog={catalog}
+          onOffer={() => router.navigate('/services')}
+          onDescribe={() => {
+            startProblem(null);
+            router.push('/book/problem');
+          }}
+          onTrade={(trade) => {
+            startQuickFix(trade);
+            router.push({ pathname: '/book/[trade]', params: { trade } });
+          }}
+          onService={(trade, serviceId) => {
+            startWithService(trade, serviceId);
+            router.push({ pathname: '/book/[trade]', params: { trade } });
+          }}
+        />
 
-          {/* ---------------- Quick fix: round icons ---------------- */}
-          <Section title={t('home.quickFixTitle')}>
-            <View style={styles.row}>
-              {BOOKABLE_TRADES.map((trade) => {
-                const price = fromPrice(trade);
+        {/* ---------------- Live job ---------------- */}
+        {live ? (
+          <View style={{ paddingHorizontal: spacing.lg }}>
+            <LiveTicket
+              booking={live}
+              onPress={() =>
+                router.push({
+                  pathname: '/bookings/[id]',
+                  params: { id: live.id },
+                })
+              }
+            />
+          </View>
+        ) : null}
+
+        {/* ---------------- Trades as category tiles ---------------- */}
+        <Section title={t('home.quickFixTitle')}>
+          <View style={[styles.grid, { rowGap: spacing.md }]}>
+            {BOOKABLE_TRADES.map((trade) => {
+              const price = fromPrice(trade);
+              const name = t(`trades.${trade}`);
+              return (
+                <Pressable
+                  key={trade}
+                  accessibilityRole="button"
+                  accessibilityLabel={price ? `${name}, ${t('home.fromPrice', { price })}` : name}
+                  onPress={() => {
+                    startQuickFix(trade);
+                    router.push({
+                      pathname: '/book/[trade]',
+                      params: { trade },
+                    });
+                  }}
+                  style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <TradeIcon trade={trade} size={62} round />
+                  <AppText variant="label" align="center" numberOfLines={2}>
+                    {name}
+                  </AppText>
+                  {price ? (
+                    <AppText variant="caption" tone="muted" align="center" style={{ fontSize: 11, lineHeight: 14, marginTop: -4 }}>
+                      {t('home.fromPrice', { price })}
+                    </AppText>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Section>
+
+        {/* ---------------- Popular services ---------------- */}
+        {popular.length ? (
+          <Section
+            title={t('home.popular')}
+            right={
+              <Pressable accessibilityRole="link" onPress={() => router.navigate('/services')} hitSlop={12}>
+                <AppText variant="label" tone="primary" style={{ textDecorationLine: 'underline' }}>
+                  {t('home.more')}
+                </AppText>
+              </Pressable>
+            }
+          >
+            <View style={[styles.grid, { rowGap: spacing.md }]}>
+              {popular.map((s) => {
+                const name = getLocalizedText(s.name, language);
                 return (
                   <Pressable
-                    key={trade}
+                    key={s.id}
                     accessibilityRole="button"
-                    accessibilityLabel={t(`trades.${trade}`)}
+                    accessibilityLabel={`${name}, ${formatRupees(s.pricePaise)}`}
                     onPress={() => {
-                      startQuickFix(trade);
-                      router.push({ pathname: '/book/[trade]', params: { trade } });
+                      if (!isBookableTrade(s.trade)) return;
+                      startWithService(s.trade, s.id);
+                      router.push({
+                        pathname: '/book/[trade]',
+                        params: { trade: s.trade },
+                      });
                     }}
-                    style={({ pressed }) => [styles.roundTile, { opacity: pressed ? 0.7 : 1 }]}
+                    style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <TradeIcon trade={trade} size={56} filled />
-                    <AppText variant="caption" align="center" numberOfLines={2} style={{ fontWeight: '600' }}>
-                      {t(`trades.${trade}`)}
+                    <ServiceTile kind={getServiceArt(s.code, s.trade)} />
+                    <AppText variant="caption" align="center" numberOfLines={2}>
+                      {name}
                     </AppText>
-                    {price ? (
-                      <AppText variant="caption" tone="faint" align="center" style={{ fontSize: 11 }}>
-                        {t('home.fromPrice', { price })}
-                      </AppText>
-                    ) : null}
                   </Pressable>
                 );
               })}
             </View>
           </Section>
+        ) : null}
 
-          {/* ---------------- Promise pills ---------------- */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-            <Pill icon={<BadgeIndianRupee color={colors.accent} size={18} />} label={t('home.promiseNoVisitFee')} />
-            <Pill icon={<ShieldCheck color={colors.success} size={18} />} label={t('home.promiseGuarantee')} />
-            <Pill icon={<BadgeCheck color={colors.primary} size={18} />} label={t('home.promiseVerified')} />
-          </ScrollView>
-
-          {/* ---------------- Popular services: boxed tiles ---------------- */}
-          {popular.length ? (
-            <Section title={t('home.popular')}>
-              <View style={[styles.grid, { rowGap: spacing.lg }]}>
-                {popular.map((s) => {
-                  const Icon = getServiceIcon(s.code, s.trade);
-                  const name = getLocalizedText(s.name, language);
-                  return (
-                    <Pressable
-                      key={s.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${name}, ${formatRupees(s.pricePaise)}`}
-                      onPress={() => {
-                        if (!isBookableTrade(s.trade)) return;
-                        startWithService(s.trade, s.id);
-                        router.push({ pathname: '/book/[trade]', params: { trade: s.trade } });
-                      }}
-                      style={({ pressed }) => [styles.boxTile, { opacity: pressed ? 0.7 : 1 }]}
-                    >
-                      <View style={[styles.box, { borderRadius: radius.md, backgroundColor: colors.primarySoft }]}>
-                        <Icon color={colors.primary} size={26} />
-                      </View>
-                      <AppText variant="caption" align="center" numberOfLines={2} style={{ fontWeight: '500' }}>
-                        {name}
-                      </AppText>
-                    </Pressable>
-                  );
-                })}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => router.navigate('/services')}
-                  style={({ pressed }) => [styles.boxTile, { opacity: pressed ? 0.7 : 1 }]}
-                >
-                  <View style={[styles.box, { borderRadius: radius.md, backgroundColor: colors.accentSoft }]}>
-                    <LayoutGrid color={colors.accent} size={26} />
-                  </View>
-                  <AppText variant="caption" align="center" style={{ fontWeight: '600', color: colors.primary }}>
-                    {t('home.more')}
-                  </AppText>
-                </Pressable>
-              </View>
-            </Section>
-          ) : null}
-
-          {/* ---------------- Not sure? ---------------- */}
+        {/* ---------------- Not sure? ---------------- */}
+        <View style={{ backgroundColor: colors.surface, padding: spacing.lg }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('home.notSureTitle')}
@@ -213,17 +229,15 @@ export function CustomerHomeScreen() {
             }}
             style={({ pressed }) => [
               styles.row,
-              styles.card,
               {
                 gap: spacing.md,
                 padding: spacing.lg,
                 borderRadius: radius.lg,
-                backgroundColor: pressed ? colors.surfaceRaised : colors.surface,
-                borderColor: colors.border,
+                backgroundColor: pressed ? colors.primarySoft : colors.accentSoft,
               },
             ]}
           >
-            <DiagnoseArt width={72} />
+            <DiagnoseArt width={64} />
             <View style={{ flex: 1, gap: 2 }}>
               <AppText variant="heading">{t('home.notSureTitle')}</AppText>
               <AppText variant="caption" tone="muted">
@@ -237,69 +251,76 @@ export function CustomerHomeScreen() {
               </View>
             </View>
           </Pressable>
+        </View>
 
-          {/* ---------------- Recent bookings ---------------- */}
-          {recent.length ? (
+        {/* ---------------- Recent bookings ---------------- */}
+        {recent.length ? (
+          <Section
+            title={t('home.yourBookings')}
+            right={
+              <Pressable accessibilityRole="link" onPress={() => router.navigate('/bookings')} hitSlop={12}>
+                <AppText variant="label" tone="primary" style={{ textDecorationLine: 'underline' }}>
+                  {t('home.seeAll')}
+                </AppText>
+              </Pressable>
+            }
+          >
             <View style={{ gap: spacing.md }}>
-              <View style={[styles.row, { justifyContent: 'space-between' }]}>
-                <AppText variant="heading">{t('home.yourBookings')}</AppText>
-                <Pressable accessibilityRole="link" onPress={() => router.navigate('/bookings')} hitSlop={8} style={[styles.row, { gap: 2 }]}>
-                  <AppText variant="bodyStrong" tone="primary">
-                    {t('home.seeAll')}
-                  </AppText>
-                  <ChevronRight color={colors.primary} size={18} />
-                </Pressable>
-              </View>
               {recent.map((b) => (
-                <BookingCard key={b.id} booking={b} onPress={() => router.push({ pathname: '/bookings/[id]', params: { id: b.id } })} />
+                <BookingCard
+                  key={b.id}
+                  booking={b}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/bookings/[id]',
+                      params: { id: b.id },
+                    })
+                  }
+                />
               ))}
             </View>
-          ) : null}
-        </View>
+          </Section>
+        ) : null}
       </ScrollView>
     </View>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const { colors, spacing, radius } = useTheme();
+/** Full-width white block with a heading, as in the reference layout. */
+function Section({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
+  const { colors, spacing } = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.lg }]}>
-      <AppText variant="heading" accessibilityRole="header">
-        {title}
-      </AppText>
+    <View
+      style={{
+        backgroundColor: colors.surface,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.lg,
+        gap: spacing.md,
+      }}
+    >
+      <View style={[styles.row, { justifyContent: 'space-between', gap: spacing.md }]}>
+        <AppText variant="heading" accessibilityRole="header" style={{ fontSize: 20, lineHeight: 26, flexShrink: 1 }}>
+          {title}
+        </AppText>
+        {right}
+      </View>
       {children}
     </View>
   );
 }
 
-function Pill({ icon, label }: { icon: React.ReactNode; label: string }) {
-  const { colors, spacing, radius } = useTheme();
+/** A service picture on a neutral grey card. */
+function ServiceTile({ kind }: { kind: ServiceArtKind }) {
+  const { radius } = useTheme();
   return (
-    <View
-      style={[
-        styles.row,
-        {
-          gap: spacing.sm,
-          paddingHorizontal: spacing.md,
-          paddingVertical: spacing.sm,
-          borderRadius: radius.md,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-        },
-      ]}
-    >
-      {icon}
-      <AppText variant="caption" style={{ fontWeight: '600' }}>
-        {label}
-      </AppText>
+    <View style={[styles.box, { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderWidth: 1, borderRadius: radius.lg }]}>
+      <ServiceArt kind={kind} size={56} neutral />
     </View>
   );
 }
 
-/** Uber-style strip for a live "now" booking, refreshed every few seconds. */
-function LiveStrip({ booking, onPress }: { booking: Booking; onPress: () => void }) {
+/** The live "now" job as the forest card, refreshed every few seconds. */
+function LiveTicket({ booking, onPress }: { booking: Booking; onPress: () => void }) {
   const client = useBookingClient();
   const { t } = useTranslation();
   const { colors, spacing, radius } = useTheme();
@@ -319,44 +340,57 @@ function LiveStrip({ booking, onPress }: { booking: Booking; onPress: () => void
             : t('home.liveWorking');
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={text}
-      onPress={onPress}
-      style={[styles.row, styles.card, { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.text, borderColor: colors.text }]}
-    >
-      <View style={[styles.liveDot, { backgroundColor: live && live.status !== 'requested' ? colors.success : colors.accent }]} />
-      <View style={{ flex: 1 }}>
-        <AppText variant="bodyStrong" tone="onPrimary">
-          {text}
-        </AppText>
-        <AppText variant="caption" tone="onPrimary" style={{ opacity: 0.75 }}>
-          {t(`trades.${booking.trade}`)}
-          {live?.startCode ? ` · ${t('live.code')} ${live.startCode}` : ''}
-        </AppText>
+    <JobTicket onPress={onPress} accessibilityLabel={text}>
+      <View style={[styles.row, { justifyContent: 'space-between' }]}>
+        <TicketStatus>{t(`trades.${booking.trade}`)}</TicketStatus>
+        <ChevronRight color={colors.onInkMuted} size={20} />
       </View>
-      <ChevronRight color={colors.onPrimary} size={20} />
-    </Pressable>
+      <AppText variant="title" style={{ color: colors.onInk }} accessibilityLiveRegion="polite">
+        {text}
+      </AppText>
+      {live?.startCode ? (
+        <View style={[styles.row, { gap: spacing.md }]}>
+          <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+            {t('live.code')}
+          </AppText>
+          <View style={[styles.row, { gap: spacing.xs }]}>
+            {live.startCode.split('').map((d, i) => (
+              <View key={i} style={[styles.codeTile, { borderRadius: radius.sm, backgroundColor: colors.onInk }]}>
+                <AppText variant="number" style={{ color: colors.ink }}>
+                  {d}
+                </AppText>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+    </JobTicket>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  bannerCta: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 16, minHeight: 40 },
-  card: {
-    borderWidth: 1,
-    shadowColor: '#1B1A2E',
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  roundTile: { flex: 1, alignItems: 'center', gap: 6 },
+  search: { minHeight: 46 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  boxTile: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
-  box: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  liveDot: { width: 12, height: 12, borderRadius: 6 },
+  tile: { width: '25%', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
+  box: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  codeTile: {
+    width: 30,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

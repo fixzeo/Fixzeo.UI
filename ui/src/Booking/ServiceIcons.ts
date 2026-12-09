@@ -1,69 +1,44 @@
 import type { Trade } from '@fixzeo/shared';
-import {
-  BatteryCharging,
-  Bell,
-  DoorOpen,
-  Drill,
-  Droplet,
-  Droplets,
-  Fan,
-  Hammer,
-  Heater,
-  Lightbulb,
-  Lock,
-  PlugZap,
-  ShowerHead,
-  Toilet,
-  Tv,
-  Umbrella,
-  Wrench,
-  Zap,
-} from 'lucide-react-native';
+import type { ServiceArtKind } from '@fixzeo/ui';
 
-type Icon = typeof Zap;
-
-/** Icon per rate-card service code; falls back to the trade icon. */
-const BY_CODE: Record<string, Icon> = {
-  tap_repair: Droplet,
-  basin_blockage: Droplets,
-  toilet_blockage: Toilet,
-  flush_tank_repair: Toilet,
-  jet_spray_install: ShowerHead,
-  geyser_install: Heater,
-  geyser_repair: Heater,
-  drain_blockage: ShowerHead,
-  water_pump_repair: Wrench,
-  pipe_joint_leak: Wrench,
-  waste_pipe_leak: Wrench,
-  ceiling_fan_repair: Fan,
-  fan_install: Fan,
-  switch_socket_replace: PlugZap,
-  switchboard_repair: PlugZap,
-  mcb_fuse_problem: Zap,
-  light_install: Lightbulb,
-  room_no_power: Zap,
-  tv_wall_mount: Tv,
-  inverter_install: BatteryCharging,
-  doorbell: Bell,
-  door_lock_install: Lock,
-  door_alignment: DoorOpen,
-  shelf_install: Hammer,
-  bed_assembly_double: Hammer,
-  wall_drilling: Drill,
-  grout_refill: Umbrella,
-  silicone_reseal: Umbrella,
+/** One distinct scene per rate-card service code; falls back to the trade's scene. */
+const BY_CODE: Record<string, ServiceArtKind> = {
+  tap_repair: 'tap',
+  basin_blockage: 'sink',
+  toilet_blockage: 'toilet',
+  flush_tank_repair: 'flush',
+  jet_spray_install: 'jetspray',
+  geyser_install: 'geyserInstall',
+  geyser_repair: 'geyser',
+  drain_blockage: 'drain',
+  water_pump_repair: 'pump',
+  pipe_joint_leak: 'pipe',
+  waste_pipe_leak: 'wastePipe',
+  plumbing_diagnosis: 'plumbCheck',
+  ceiling_fan_repair: 'fan',
+  fan_install: 'fanInstall',
+  switch_socket_replace: 'socket',
+  switchboard_repair: 'switchboard',
+  mcb_fuse_problem: 'power',
+  light_install: 'bulb',
+  room_no_power: 'noPower',
+  tv_wall_mount: 'tv',
+  inverter_install: 'inverter',
+  doorbell: 'bell',
+  electrical_health_check: 'elecCheck',
+  door_lock_install: 'lock',
+  door_alignment: 'door',
+  curtain_rod: 'curtain',
+  shelf_install: 'shelf',
+  bed_assembly_double: 'bed',
+  wall_drilling: 'drill',
+  grout_refill: 'tiles',
+  silicone_reseal: 'silicone',
+  leak_detective_visit: 'leakCheck',
 };
 
-const BY_TRADE: Record<Trade, Icon> = {
-  plumbing: Droplets,
-  electrical: Zap,
-  carpentry: Hammer,
-  waterproofing: Umbrella,
-  cleaning: Wrench,
-};
-
-export function getServiceIcon(code: string, trade: Trade): Icon {
-  return BY_CODE[code.replace(/^dev-/, '')] ?? BY_TRADE[trade];
+export function getServiceArt(code: string, trade: Trade): ServiceArtKind {
+  return BY_CODE[code.replace(/^dev-/, '')] ?? trade;
 }
 
 /** Services shown on Home under "Popular services", in this order (those missing are skipped). */
