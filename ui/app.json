@@ -41,6 +41,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "dff131ea-8495-4656-a465-2a9ded840126"
+      }
+    },
+    "owner": "harsh-fixzo"
   }
 }
