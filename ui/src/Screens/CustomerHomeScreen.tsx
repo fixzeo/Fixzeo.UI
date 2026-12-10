@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isBookableTrade, useBookingDraft } from '../Booking/BookingDraft';
 import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
-import { POPULAR_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
+import { POPULAR_SERVICE_CODES, RECOMMENDED_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
 import { HomeCarousel } from '../Components/HomeCarousel';
 import { JobTicket, TicketStatus } from '../Components/JobTicket';
 import { useCurrentPlace } from '../Location/CurrentPlace';
@@ -30,7 +30,7 @@ export function CustomerHomeScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius, isDark } = useTheme();
-  const { home, catalog, trades, startQuickFix, startProblem, startWithService } = useBookingDraft();
+  const { home, catalog, mostBookedIds, trades, startQuickFix, startProblem, startWithService } = useBookingDraft();
   const bookings = useBookingQuery((c) => c.listBookings(), []);
 
   const reloadBookings = bookings.reload;
@@ -55,7 +55,22 @@ export function CustomerHomeScreen() {
         : { title: firstName ? t('home.greetingName', { name: firstName }) : t('home.customer.greeting'), subtitle: null };
   const live = (bookings.data ?? []).find((b) => b.requestedNow && LIVE.includes(b.status));
   const recent = (bookings.data ?? []).filter((b) => b !== live).slice(0, 2);
-  const popular = POPULAR_SERVICE_CODES.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter((s): s is NonNullable<typeof s> => !!s);
+  const byCode = (codes: string[]) =>
+    codes.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter((s): s is NonNullable<typeof s> => !!s);
+  const popular = byCode(POPULAR_SERVICE_CODES);
+  // "Most booked" from real bookings once at least 4 services have been booked lately; until then a
+  // hand-picked list, titled "Recommended" so the label stays true.
+  // Only fixed-price services: inspection visits are booked through "Not sure what is wrong?".
+  const ranked = mostBookedIds
+    .map((id) => catalog.find((s) => s.id === id))
+    .filter((s): s is NonNullable<typeof s> => !!s && s.jobType === 'quick_fix' && isBookableTrade(s.trade));
+  const showRanked = ranked.length >= 4;
+  const mostBooked = showRanked ? ranked : byCode(RECOMMENDED_SERVICE_CODES);
+  const openService = (s: (typeof catalog)[number]) => {
+    if (!isBookableTrade(s.trade)) return;
+    startWithService(s.trade, s.id);
+    router.push({ pathname: '/book/[trade]', params: { trade: s.trade } });
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -178,6 +193,44 @@ export function CustomerHomeScreen() {
           </View>
         </Section>
 
+        {/* ---------------- Most booked (or recommended) services ---------------- */}
+        {mostBooked.length ? (
+          <Section title={t(showRanked ? 'home.mostBooked' : 'home.recommended')}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -spacing.lg }}
+              contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
+            >
+              {mostBooked.map((s) => {
+                const name = getLocalizedText(s.name, language);
+                return (
+                  <Pressable
+                    key={s.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name}, ${formatRupees(s.pricePaise)}`}
+                    onPress={() => openService(s)}
+                    style={({ pressed }) => [styles.bookedCard, { gap: spacing.xs, opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <View
+                      style={[
+                        styles.bookedArt,
+                        { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderRadius: radius.lg },
+                      ]}
+                    >
+                      <ServiceArt kind={getServiceArt(s.code, s.trade)} size={72} neutral />
+                    </View>
+                    <AppText variant="label" numberOfLines={2} style={{ minHeight: 34 }}>
+                      {name}
+                    </AppText>
+                    <AppText variant="bodyStrong">{formatRupees(s.pricePaise)}</AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Section>
+        ) : null}
+
         {/* ---------------- Popular services ---------------- */}
         {popular.length ? (
           <Section
@@ -198,14 +251,7 @@ export function CustomerHomeScreen() {
                     key={s.id}
                     accessibilityRole="button"
                     accessibilityLabel={`${name}, ${formatRupees(s.pricePaise)}`}
-                    onPress={() => {
-                      if (!isBookableTrade(s.trade)) return;
-                      startWithService(s.trade, s.id);
-                      router.push({
-                        pathname: '/book/[trade]',
-                        params: { trade: s.trade },
-                      });
-                    }}
+                    onPress={() => openService(s)}
                     style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
                   >
                     <ServiceTile kind={getServiceArt(s.code, s.trade)} />
@@ -382,6 +428,8 @@ const styles = StyleSheet.create({
   search: { minHeight: 46 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '25%', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
+  bookedCard: { width: 128 },
+  bookedArt: { height: 104, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   box: {
     width: 60,
     height: 60,

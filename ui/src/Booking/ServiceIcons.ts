@@ -176,6 +176,21 @@ export function getServiceArt(code: string, trade: Trade): ServiceArtKind {
 }
 
 /** Services shown on Home under "Popular services", in this order (those missing are skipped). */
+/**
+ * Shown under "Recommended services" until enough real bookings exist to rank "Most booked"
+ * (see most_booked_services). Different from the popular list below.
+ */
+export const RECOMMENDED_SERVICE_CODES = [
+  'el_ceiling_fan_install',
+  'el_light_not_working',
+  'pl_flush_repair',
+  'pl_kitchen_sink_blocked',
+  'el_tv_mount',
+  'el_inverter_service',
+  'pl_tap_install',
+  'el_fan_regulator',
+];
+
 export const POPULAR_SERVICE_CODES = [
   'el_ceiling_fan_dead',
   'pl_tap_leak',
