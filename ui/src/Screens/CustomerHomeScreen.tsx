@@ -6,13 +6,14 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { ChevronDown, ChevronRight, MapPin, Search } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { isBookableTrade, useBookingDraft } from '../Booking/BookingDraft';
 import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
 import { POPULAR_SERVICE_CODES, RECOMMENDED_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
+import { getServicePhoto } from '../Booking/ServicePhotos';
 import { HomeCarousel } from '../Components/HomeCarousel';
 import { JobTicket, TicketStatus } from '../Components/JobTicket';
 import { useCurrentPlace } from '../Location/CurrentPlace';
@@ -78,7 +79,10 @@ export function CustomerHomeScreen() {
         {/* ---------------- Coloured top block: address, search and swiping highlights share one background ---------------- */}
         <HomeCarousel
           header={
-            <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: spacing.sm }}>
+            <SafeAreaView
+              edges={['top']}
+              style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: spacing.sm }}
+            >
               <View style={[styles.row, { gap: spacing.md }]}>
                 <Pressable
                   onPress={() => (locationOff ? retryPlace() : router.navigate('/account'))}
@@ -204,6 +208,7 @@ export function CustomerHomeScreen() {
             >
               {mostBooked.map((s) => {
                 const name = getLocalizedText(s.name, language);
+                const photo = getServicePhoto(s.code);
                 return (
                   <Pressable
                     key={s.id}
@@ -218,7 +223,11 @@ export function CustomerHomeScreen() {
                         { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderRadius: radius.lg },
                       ]}
                     >
-                      <ServiceArt kind={getServiceArt(s.code, s.trade)} size={72} neutral />
+                      {photo ? (
+                        <Image source={photo} resizeMode="cover" style={styles.bookedPhoto} accessibilityIgnoresInvertColors />
+                      ) : (
+                        <ServiceArt kind={getServiceArt(s.code, s.trade)} size={72} neutral />
+                      )}
                     </View>
                     <AppText variant="label" numberOfLines={2} style={{ minHeight: 34 }}>
                       {name}
@@ -360,7 +369,12 @@ function Section({ title, right, children }: { title: string; right?: React.Reac
 function ServiceTile({ kind }: { kind: ServiceArtKind }) {
   const { radius } = useTheme();
   return (
-    <View style={[styles.box, { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderWidth: 1, borderRadius: radius.lg }]}>
+    <View
+      style={[
+        styles.box,
+        { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderWidth: 1, borderRadius: radius.lg },
+      ]}
+    >
       <ServiceArt kind={kind} size={56} neutral />
     </View>
   );
@@ -428,8 +442,9 @@ const styles = StyleSheet.create({
   search: { minHeight: 46 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '25%', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
-  bookedCard: { width: 128 },
-  bookedArt: { height: 104, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  bookedCard: { width: 140 },
+  bookedArt: { height: 152, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  bookedPhoto: { width: '100%', height: '100%' },
   box: {
     width: 60,
     height: 60,
