@@ -10,6 +10,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
+import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
 import { BookingStatusChip, TradeIcon } from '../Booking/BookingComponents';
 import { SosButton } from '../Components/SosButton';
 import { IconBadge, Panel } from '../Components/Surfaces';
@@ -140,6 +141,10 @@ export function BookingDetailScreen() {
 
           {live && tracking && (live.status === 'requested' || live.status === 'matched') ? <ExpertSearchRadar live={live} /> : null}
           {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
+          {live && live.extension ? (
+            <ExtensionRequestCard live={live} onAnswered={async () => setLive(await client.liveStatus(id))} />
+          ) : null}
+          {live ? <NextVisitBanner live={live} /> : null}
           {live && live.status === 'en_route' ? <ExpertLiveMap jobId={live.jobId} /> : null}
           {live && sosAvailable(live) ? <SosButton onRaise={(where) => client.raiseSos(live.jobId, where)} /> : null}
 
