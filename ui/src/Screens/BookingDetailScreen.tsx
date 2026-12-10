@@ -11,6 +11,7 @@ import { formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
+import { NoExpertCard } from '../Booking/NoExpertCard';
 import { BookingStatusChip, TradeIcon } from '../Booking/BookingComponents';
 import { SosButton } from '../Components/SosButton';
 import { IconBadge, Panel } from '../Components/Surfaces';
@@ -139,7 +140,16 @@ export function BookingDetailScreen() {
             </AppText>
           )}
 
-          {live && tracking && (live.status === 'requested' || live.status === 'matched') ? <ExpertSearchRadar live={live} /> : null}
+          {live && tracking && (live.status === 'requested' || live.status === 'matched') && !live.searchExpired ? <ExpertSearchRadar live={live} /> : null}
+          {live && tracking && live.status === 'requested' && live.searchExpired ? (
+            <NoExpertCard
+              caseId={id}
+              onChanged={async () => {
+                setLive(await client.liveStatus(id));
+                reloadBooking();
+              }}
+            />
+          ) : null}
           {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
           {live && live.extension ? (
             <ExtensionRequestCard live={live} onAnswered={async () => setLive(await client.liveStatus(id))} />

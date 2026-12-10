@@ -1,4 +1,4 @@
-import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CatalogService } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours } from '@fixzeo/shared';
 import { AppText, Button, NEUTRAL_ART_CARD, Screen, ServiceArt, TextField, useTheme, type ServiceArtKind } from '@fixzeo/ui';
@@ -538,17 +538,41 @@ export function ChooseTimeScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { spacing, colors, radius } = useTheme();
+  const client = useBookingClient();
   const { draft, home, setSlot, setNow } = useBookingDraft();
   // Computed once per visit, so the lists do not shift while choosing.
   const [days] = useState(() => getBookableSlotDays());
-  const canNow = draft.mode === 'quick';
   const openDays = days.filter((d) => d.slots.some((s) => s.available));
+
+  // Is the address served, and can an expert come now? Checked once per visit. If the check
+  // itself fails (offline), booking still checks again on the server.
+  const [availability, setAvailability] = useState<NowAvailability | null>(null);
+  const homeId = home?.id;
+  const trade = draft.trade;
+  useEffect(() => {
+    if (!homeId || !trade) return;
+    let live = true;
+    client
+      .nowAvailability(homeId, trade)
+      .then((a) => live && setAvailability(a))
+      .catch(() => live && setAvailability('available'));
+    return () => {
+      live = false;
+    };
+  }, [client, homeId, trade]);
+  const noArea = availability === 'no_service_area';
+  const nowOff = availability != null && availability !== 'available';
+  const canNow = draft.mode === 'quick' && !noArea;
 
   const slotDate = draft.slotStart ? toIstDateString(new Date(draft.slotStart)) : null;
   const [choice, setChoice] = useState<TimingChoice | null>(() => (draft.when === 'now' && canNow ? 'now' : slotDate));
+  // "Now" turned out to be impossible: drop it so a time slot is picked instead.
+  useEffect(() => {
+    if (nowOff && choice === 'now') setChoice(null);
+  }, [nowOff, choice]);
 
   const activeDay = choice && choice !== 'now' ? days.find((d) => d.date === choice) : undefined;
-  const ready = (choice === 'now' && draft.when === 'now') || (!!activeDay && activeDay.slots.some((s) => s.available && s.start === draft.slotStart));
+  const ready = !noArea && ((choice === 'now' && draft.when === 'now' && !nowOff) || (!!activeDay && activeDay.slots.some((s) => s.available && s.start === draft.slotStart)));
 
   const pick = (c: TimingChoice) => {
     setChoice(c);
@@ -590,7 +614,8 @@ export function ChooseTimeScreen() {
             accessibilityLabel={`${t('timing.now')}. ${t('timing.nowBody')}`}
             top={<Zap color={choice === 'now' ? colors.primary : colors.textMuted} size={14} />}
             main={t('timing.now')}
-            badge={t('timing.nowBadge')}
+            badge={nowOff ? undefined : t('timing.nowBadge')}
+            disabled={nowOff}
           />
         ) : null}
         {openDays.map((d) => {
@@ -611,6 +636,22 @@ export function ChooseTimeScreen() {
           );
         })}
       </ScrollView>
+
+      {noArea ? (
+        <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md }]}>
+          <TriangleAlert color={colors.danger} size={18} />
+          <AppText variant="caption" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {t('timing.noArea')}
+          </AppText>
+        </View>
+      ) : draft.mode === 'quick' && nowOff ? (
+        <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }]}>
+          <Zap color={colors.textMuted} size={18} />
+          <AppText variant="caption" tone="muted" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {availability === 'closed' ? t('book.errors.now_unavailable') : t('timing.nowBusy')}
+          </AppText>
+        </View>
+      ) : null}
 
       {choice === 'now' ? (
         <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }]}>
@@ -681,6 +722,7 @@ function DateChip({
   top,
   main,
   badge,
+  disabled,
 }: {
   selected: boolean;
   onPress: () => void;
@@ -688,17 +730,20 @@ function DateChip({
   top: React.ReactNode;
   main: string;
   badge?: string;
+  disabled?: boolean;
 }) {
   const { colors, spacing, radius } = useTheme();
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.dateChip,
         {
+          opacity: disabled ? 0.45 : 1,
           gap: 2,
           paddingHorizontal: spacing.md,
           borderRadius: radius.md,
