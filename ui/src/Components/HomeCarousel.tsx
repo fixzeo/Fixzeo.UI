@@ -20,8 +20,8 @@ import { useReduceMotion } from './useReduceMotion';
 
 const AUTO_ADVANCE_MS = 4500;
 
-/** Maroon for the seasonal slide: a darker step of the brand coral that keeps white text readable. */
-const MAROON = '#7E2B30';
+/** Middle slide: a brighter navy between the deep and the near-black slides. */
+const MID_NAVY = '#24467F';
 
 type Season = 'winter' | 'summer' | 'monsoon';
 
@@ -35,9 +35,9 @@ function currentSeason(now = new Date()): Season {
 
 /** The seasonal job: a specific rate-card service where there is one, else the whole trade. */
 const SEASONAL: Record<Season, { code?: string; trade: BookableTrade; art: ServiceArtKind }> = {
-  winter: { code: 'geyser_repair', trade: 'plumbing', art: 'winter' },
-  summer: { code: 'ceiling_fan_repair', trade: 'electrical', art: 'summer' },
-  monsoon: { trade: 'waterproofing', art: 'monsoon' },
+  winter: { code: 'pl_geyser_repair', trade: 'plumbing', art: 'winter' },
+  summer: { code: 'el_ceiling_fan_dead', trade: 'electrical', art: 'summer' },
+  monsoon: { code: 'pl_drain_blocked', trade: 'plumbing', art: 'monsoon' },
 };
 
 interface Slide {
@@ -47,7 +47,7 @@ interface Slide {
   cta: string;
   chip?: string;
   art: ReactNode;
-  tone: 'deep' | 'maroon' | 'dark';
+  tone: 'deep' | 'mid' | 'dark';
   onPress: () => void;
 }
 
@@ -105,7 +105,7 @@ export function HomeCarousel({
       cta: t(`home.slides.${season}Cta`),
       chip: seasonalPrice != null ? t('home.fromPrice', { price: formatRupees(seasonalPrice) }) : undefined,
       art: <ServiceArt kind={seasonal.art} size={78} />,
-      tone: 'maroon',
+      tone: 'mid',
       onPress: () => {
         if (seasonalService && isBookableTrade(seasonalService.trade)) onService(seasonalService.trade, seasonalService.id);
         else onTrade(seasonal.trade);
@@ -143,7 +143,7 @@ export function HomeCarousel({
     setPaused(false);
   };
 
-  const toneBg = (tone: Slide['tone']) => (tone === 'deep' ? colors.ink : tone === 'maroon' ? MAROON : colors.night);
+  const toneBg = (tone: Slide['tone']) => (tone === 'deep' ? colors.ink : tone === 'mid' ? MID_NAVY : colors.night);
   // The whole block's colour follows the swipe, blending between neighbouring slides.
   const background =
     width > 0
@@ -243,8 +243,8 @@ const styles = StyleSheet.create({
   dots: { position: 'absolute', left: 0, right: 0, justifyContent: 'center' },
   slide: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 120, overflow: 'hidden' },
   ring: { position: 'absolute', borderRadius: 999, borderWidth: 22, borderColor: 'rgba(255,255,255,0.08)' },
-  /** Brand-coral arcs on the dark slide. */
-  ringWarm: { borderColor: 'rgba(217,104,104,0.28)' },
+  /** Soft blue arcs on the dark slide. */
+  ringWarm: { borderColor: 'rgba(126,162,224,0.30)' },
   disc: { width: 94, height: 94, borderRadius: 47, alignItems: 'center', justifyContent: 'center' },
   chip: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2 },
   cta: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6 },

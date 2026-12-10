@@ -1,15 +1,17 @@
-import { usePolling, useBookingClient, useBookingQuery, type LiveStatus } from '@fixzeo/api-client';
+import { usePolling, useBookingClient, useBookingQuery, type Booking, type LiveStatus } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, type CaseStatus } from '@fixzeo/shared';
 import { AppText, Button, Screen, useTheme } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { CalendarDays, CircleCheck, MapPin, Zap } from 'lucide-react-native';
+import { CalendarDays, CircleCheck, ClipboardList, MapPin, Zap } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
+import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { BookingStatusChip, TradeIcon } from '../Booking/BookingComponents';
+import { SosButton } from '../Components/SosButton';
 import { IconBadge, Panel } from '../Components/Surfaces';
 import { TopBar } from '../Components/TopBar';
 import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
@@ -18,6 +20,14 @@ const CANCELLABLE: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'sched
 const FINISHED: CaseStatus[] = ['completed', 'closed', 'cancelled', 'lost'];
 /** Cancel stays open until the expert is on the way. */
 const LIVE_CANCELLABLE = ['requested', 'matched', 'accepted'];
+const SOS_AFTER_DONE_MS = 30 * 60 * 1000;
+
+/** SOS is offered from "on the way" until 30 minutes after the work is done (the server checks the same). */
+function sosAvailable(live: LiveStatus): boolean {
+  if (live.status === 'en_route' || live.status === 'arrived' || live.status === 'started') return true;
+  const done = live.times.work_done;
+  return live.status === 'work_done' && !!done && Date.now() - Date.parse(done) < SOS_AFTER_DONE_MS;
+}
 
 // ---------------------------------------------------------------------------
 // /bookings/[id]: one booking, with cancel
@@ -45,6 +55,8 @@ export function BookingDetailScreen() {
   useEffect(() => {
     if (liveStep) reloadBooking();
   }, [liveStep, reloadBooking]);
+  // While the expert inspects, the quote arrives without a job step changing: check for it.
+  usePolling(async () => reloadBooking(), 5000, b?.status === 'inspected');
 
   async function cancel() {
     setCancelling(true);
@@ -128,6 +140,10 @@ export function BookingDetailScreen() {
 
           {live && tracking && (live.status === 'requested' || live.status === 'matched') ? <ExpertSearchRadar live={live} /> : null}
           {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
+          {live && live.status === 'en_route' ? <ExpertLiveMap jobId={live.jobId} /> : null}
+          {live && sosAvailable(live) ? <SosButton onRaise={(where) => client.raiseSos(live.jobId, where)} /> : null}
+
+          <QuoteSection booking={b} onChanged={reloadBooking} />
 
           <Panel>
             <View style={[styles.rowBetween, { gap: spacing.md }]}>
@@ -195,6 +211,127 @@ export function BookingDetailScreen() {
         </View>
       ) : null}
     </Screen>
+  );
+}
+
+/**
+ * Inspection visits: "inspecting" while the expert works out the quote, then the quote with
+ * Approve (visit fee waived) / Decline (only the visit fee is due), then the decision.
+ */
+function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () => void }) {
+  const client = useBookingClient();
+  const { t } = useTranslation();
+  const { language } = useLanguage();
+  const { colors, spacing, radius } = useTheme();
+  const [busy, setBusy] = useState<'approve' | 'decline' | null>(null);
+  const [askDecline, setAskDecline] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (booking.jobType !== 'diagnose_and_fix') return null;
+  const fee = formatRupees(booking.items.reduce((sum, i) => sum + i.unitPricePaise * i.quantity, 0));
+
+  if (booking.status === 'inspected' && !booking.quote) {
+    return (
+      <Panel>
+        <View style={[styles.row, { gap: spacing.md }]}>
+          <IconBadge icon={<ClipboardList color={colors.primary} size={18} />} size={36} />
+          <AppText style={{ flex: 1 }}>{t('bookings.quote.inspecting')}</AppText>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      </Panel>
+    );
+  }
+  const quote = booking.quote;
+  if (!quote) return null;
+
+  async function respond(approve: boolean) {
+    setBusy(approve ? 'approve' : 'decline');
+    setError(null);
+    try {
+      await client.respondQuote(booking.id, approve);
+      setAskDecline(false);
+      onChanged();
+    } catch (e) {
+      setError(t(getBookingErrorMessageKey(e)));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const waiting = booking.status === 'quoted';
+  const declined = !waiting && booking.status === 'closed';
+
+  return (
+    <Panel style={{ borderWidth: waiting ? 2 : 1, borderColor: waiting ? colors.primary : colors.border }}>
+      <View style={[styles.row, { gap: spacing.md, marginBottom: spacing.md }]}>
+        <IconBadge icon={<ClipboardList color={colors.primary} size={18} />} size={36} />
+        <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+          {t('bookings.quote.title')}
+        </AppText>
+      </View>
+      <View style={{ gap: spacing.sm }}>
+        {quote.items.map((i) => (
+          <View key={i.serviceId} style={[styles.rowBetween, { gap: spacing.md }]}>
+            <AppText style={{ flex: 1 }}>
+              {getLocalizedText(i.name, language)}
+              {i.quantity > 1 ? ` × ${i.quantity}` : ''}
+            </AppText>
+            <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(i.unitPricePaise * i.quantity)}</AppText>
+          </View>
+        ))}
+      </View>
+      {quote.note ? (
+        <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md, gap: 2 }}>
+          <AppText variant="label" tone="muted">
+            {t('bookings.quote.note')}
+          </AppText>
+          <AppText>{quote.note}</AppText>
+        </View>
+      ) : null}
+      <View style={[styles.rowBetween, { backgroundColor: colors.primarySoft, borderRadius: radius.md, marginTop: spacing.md, padding: spacing.md }]}>
+        <AppText variant="bodyStrong">{t('bookings.quote.total')}</AppText>
+        <AppText variant="number" style={{ fontSize: 22, lineHeight: 28 }}>
+          {formatRupees(quote.totalPaise)}
+        </AppText>
+      </View>
+
+      {waiting ? (
+        <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+          <AppText variant="caption" tone="muted">
+            {t('bookings.quote.feeWaived', { fee })}
+          </AppText>
+          {error ? (
+            <AppText variant="caption" tone="danger" align="center" accessibilityLiveRegion="polite">
+              {error}
+            </AppText>
+          ) : null}
+          {askDecline ? (
+            <>
+              <AppText variant="caption" align="center">
+                {t('bookings.quote.declineConfirm', { fee })}
+              </AppText>
+              <View style={[styles.row, { gap: spacing.sm }]}>
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" label={t('bookings.quote.keep')} onPress={() => setAskDecline(false)} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button label={t('bookings.quote.declineYes')} loading={busy === 'decline'} disabled={!!busy} onPress={() => respond(false)} />
+                </View>
+              </View>
+            </>
+          ) : (
+            <>
+              <Button size="large" label={t('bookings.quote.approve')} loading={busy === 'approve'} disabled={!!busy} onPress={() => respond(true)} />
+              <Button variant="ghost" label={t('bookings.quote.decline')} disabled={!!busy} onPress={() => setAskDecline(true)} />
+            </>
+          )}
+        </View>
+      ) : (
+        <AppText variant="caption" style={{ marginTop: spacing.md, color: declined ? colors.textMuted : colors.success }}>
+          {declined ? t('bookings.quote.declined') : t('bookings.quote.approved')}
+        </AppText>
+      )}
+    </Panel>
   );
 }
 

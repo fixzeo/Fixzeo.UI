@@ -1,15 +1,15 @@
-import { createRandomUuid, useBookingClient } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CatalogService } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours } from '@fixzeo/shared';
 import { AppText, Button, NEUTRAL_ART_CARD, Screen, ServiceArt, TextField, useTheme, type ServiceArtKind } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { Check, Sparkles, ChevronRight, Clock, House, MessageSquareText, Pencil, ShieldCheck, Stethoscope, Zap } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Sparkles, ChevronRight, Clock, House, MessageSquareText, Pencil, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BOOKABLE_TRADES, isBookableTrade, useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
+import { isBookableTrade, useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
 import { formatRelativeDay, formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { QuantityStepper, TradeIcon } from '../Booking/BookingComponents';
 import { getServiceArt } from '../Booking/ServiceIcons';
@@ -42,18 +42,40 @@ export function QuickFixItemsScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { spacing, colors, radius, shadows } = useTheme();
-  const { draft, catalog, loading, error, reload, startQuickFix, startProblem, setQuantity, lines, total, meetsMinimum } =
+  const { draft, catalog, loading, error, reload, startQuickFix, startProblem, setQuantity, setDescription, lines, total, meetsMinimum } =
     useBookingDraft();
+  // Category chip: 'all', a category code, or INSPECTION for the after-inspection price list.
+  const [filter, setFilter] = useState('all');
 
-  // Opened from a link or after a reload: make sure the draft is for this trade.
+  // Opened from a link, after a reload or on coming back: make sure the draft is for this trade.
+  // Runs when this screen comes to the front, not on every draft change, so it never undoes an
+  // inspection booking started from here (the problem screen opens in the same update).
   const validTrade = isBookableTrade(trade) ? trade : null;
-  useEffect(() => {
-    if (validTrade && (draft.mode !== 'quick' || draft.trade !== validTrade)) startQuickFix(validTrade);
-  }, [validTrade, draft.mode, draft.trade, startQuickFix]);
+  useFocusEffect(
+    useCallback(() => {
+      if (validTrade) startQuickFix(validTrade);
+    }, [validTrade, startQuickFix]),
+  );
+
+  const groups = useMemo(() => groupByCategory(catalog.filter((s) => s.trade === validTrade && s.jobType === 'quick_fix')), [catalog, validTrade]);
+  const afterInspection = useMemo(() => catalog.filter((s) => s.trade === validTrade && s.jobType === 'after_inspection'), [catalog, validTrade]);
 
   if (!validTrade) return null;
-  const services = catalog.filter((s) => s.trade === validTrade && s.jobType === 'quick_fix');
+  const services = groups.flatMap((g) => g.services);
   const diagnosis = catalog.find((s) => s.trade === validTrade && s.jobType === 'diagnose_and_fix');
+  const chips = [
+    { key: 'all', label: t('book.services.all') },
+    ...(groups.length > 1 ? groups.map((g) => ({ key: g.key, label: g.name ? getLocalizedText(g.name, language) : t('book.services.listTitle') })) : []),
+    ...(afterInspection.length ? [{ key: INSPECTION, label: t('book.services.inspectionChip') }] : []),
+  ];
+  const active = chips.some((c) => c.key === filter) ? filter : 'all';
+  const shownGroups = active === 'all' ? groups : groups.filter((g) => g.key === active);
+  const showInspection = afterInspection.length > 0 && (active === 'all' || active === INSPECTION);
+  const bookInspection = (s?: CatalogService) => {
+    startProblem(validTrade);
+    if (s) setDescription(t('book.services.inspectionNeed', { name: getLocalizedText(s.name, language) }));
+    router.push('/book/problem');
+  };
   const count = lines.reduce((n, l) => n + l.quantity, 0);
   const progress = Math.min(1, (total ?? 0) / MIN_BOOKING_PAISE);
 
@@ -99,19 +121,52 @@ export function QuickFixItemsScreen() {
         ) : null}
       </View>
 
-      {services.length ? (
-        <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
+      {chips.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, marginHorizontal: -spacing.lg, marginTop: spacing.lg }}
+          contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}
+        >
+          {chips.map((c) => {
+            const on = c.key === active;
+            return (
+              <Pressable
+                key={c.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => setFilter(c.key)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  {
+                    borderRadius: radius.pill,
+                    borderColor: on ? colors.primary : colors.border,
+                    backgroundColor: on ? colors.primary : pressed ? colors.primarySoft : colors.surface,
+                  },
+                ]}
+              >
+                <AppText variant="label" style={{ color: on ? colors.onPrimary : colors.text, fontSize: 13, lineHeight: 18 }}>
+                  {c.label}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+
+      {shownGroups.map((g) => (
+        <View key={g.key} style={{ gap: spacing.md, marginTop: spacing.xl }}>
           <View style={[styles.rowBetween, { gap: spacing.md }]}>
-            <AppText variant="heading" accessibilityRole="header">
-              {t('book.services.listTitle')}
+            <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+              {g.name ? getLocalizedText(g.name, language) : t('book.services.listTitle')}
             </AppText>
             <View style={{ backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 2 }}>
               <AppText variant="label" tone="primary">
-                {t('book.services.count', { count: services.length })}
+                {t('book.services.count', { count: g.services.length })}
               </AppText>
             </View>
           </View>
-          {services.map((s) => {
+          {g.services.map((s) => {
             const name = getLocalizedText(s.name, language);
             const quantity = draft.quantities[s.id] ?? 0;
             return (
@@ -152,16 +207,77 @@ export function QuickFixItemsScreen() {
             );
           })}
         </View>
+      ))}
+
+      {showInspection ? (
+        <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
+          <View style={[styles.row, { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.ink, alignItems: 'flex-start' }]}>
+            <View style={[styles.square, { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.overlay }]}>
+              <Stethoscope color={colors.onInk} size={20} />
+            </View>
+            <View style={{ flex: 1, gap: spacing.xs }}>
+              <AppText variant="bodyStrong" accessibilityRole="header" style={{ color: colors.onInk }}>
+                {t('book.services.inspectionTitle')}
+              </AppText>
+              <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+                {diagnosis
+                  ? t('book.services.inspectionBody', { fee: formatRupees(diagnosis.pricePaise) })
+                  : t('book.services.inspectionBodyFree')}
+              </AppText>
+            </View>
+          </View>
+          <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: shadows.card }}>
+            {afterInspection.map((s, i) => {
+              const name = getLocalizedText(s.name, language);
+              const price = formatRupees(s.pricePaise);
+              return (
+                <Pressable
+                  key={s.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('book.services.inspectionHint', { name, price })}
+                  onPress={() => bookInspection(s)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    {
+                      gap: spacing.md,
+                      paddingHorizontal: spacing.md,
+                      paddingVertical: spacing.md,
+                      alignItems: 'flex-start',
+                      borderTopWidth: i ? 1 : 0,
+                      borderTopColor: colors.border,
+                      backgroundColor: pressed ? colors.primarySoft : 'transparent',
+                    },
+                  ]}
+                >
+                  <View style={[styles.square, { width: 48, height: 48, borderRadius: radius.md, backgroundColor: NEUTRAL_ART_CARD.bg }]}>
+                    <ServiceArt kind={getServiceArt(s.code, s.trade)} size={46} neutral />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <AppText variant="bodyStrong" numberOfLines={2}>
+                      {name}
+                    </AppText>
+                    {s.description ? (
+                      <AppText variant="caption" tone="muted" numberOfLines={3}>
+                        {getLocalizedText(s.description, language)}
+                      </AppText>
+                    ) : null}
+                  </View>
+                  <AppText variant="number" style={{ fontSize: 15, lineHeight: 22 }}>
+                    {price}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Button variant="secondary" label={diagnosis ? `${t('book.services.inspectionBook')} · ${formatRupees(diagnosis.pricePaise)}` : t('book.services.inspectionBook')} onPress={() => bookInspection()} />
+        </View>
       ) : null}
 
-      {!loading && !error ? (
+      {!loading && !error && !showInspection ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('book.services.notSure')}
-          onPress={() => {
-            startProblem(validTrade);
-            router.push('/book/problem');
-          }}
+          onPress={() => bookInspection()}
           style={({ pressed }) => [
             styles.row,
             { gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, backgroundColor: pressed ? colors.primarySoft : colors.accentSoft },
@@ -185,8 +301,25 @@ export function QuickFixItemsScreen() {
   );
 }
 
+const INSPECTION = '__inspection';
+
+/** Services split by catalogue category, in catalogue order (services without one form a single group). */
+function groupByCategory(services: CatalogService[]) {
+  const groups: { key: string; name: CatalogService['name'] | null; sort: number; services: CatalogService[] }[] = [];
+  for (const s of services) {
+    const key = s.category?.code ?? 'other';
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = { key, name: s.category?.name ?? null, sort: s.category?.sortOrder ?? 999, services: [] };
+      groups.push(g);
+    }
+    g.services.push(s);
+  }
+  return groups.sort((a, b) => a.sort - b.sort);
+}
+
 /**
- * The trade's banner: a full-width deep coral block from the very top of the screen (under the
+ * The trade's banner: a full-width deep navy block from the very top of the screen (under the
  * status bar) with the back arrow, the trade name and price promise, and the trade's animated picture.
  */
 function TradeHero({ trade, fromPrice }: { trade: BookableTrade; fromPrice: string | null }) {
@@ -256,9 +389,16 @@ export function DescribeProblemScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { spacing, colors } = useTheme();
-  const { draft, setTrade, setDescription, diagnosisService, startProblem } = useBookingDraft();
+  const { draft, trades, catalog, setTrade, setDescription, diagnosisService, startProblem, startWithService } = useBookingDraft();
   const description = draft.description;
   const ready = !!draft.trade && description.trim().length >= 10;
+  // Suggestions from the customer's own words (only trades the app currently shows).
+  const match = useMemo(() => {
+    if (description.trim().length < 10) return null;
+    const m = matchProblem(description, catalog);
+    return m.trade && isBookableTrade(m.trade) && trades.includes(m.trade) ? { ...m, trade: m.trade } : null;
+  }, [description, catalog, trades]);
+  const hazard = useMemo(() => detectHazard(description), [description]);
 
   useEffect(() => {
     if (draft.mode !== 'problem') startProblem(null);
@@ -271,7 +411,7 @@ export function DescribeProblemScreen() {
 
       <SectionTitle>{t('book.problem.tradeLabel')}</SectionTitle>
       <View accessibilityRole="radiogroup" style={[styles.wrap, { gap: spacing.sm, marginBottom: spacing.xl }]}>
-        {BOOKABLE_TRADES.map((trade) => {
+        {trades.map((trade) => {
           const selected = draft.trade === trade;
           return (
             <Panel
@@ -310,6 +450,69 @@ export function DescribeProblemScreen() {
           textAlignVertical="top"
         />
       </Panel>
+
+      {hazard ? (
+        <View
+          accessibilityRole="alert"
+          accessibilityLiveRegion="assertive"
+          style={{ marginTop: spacing.lg, gap: spacing.sm, padding: spacing.lg, borderRadius: 16, borderWidth: 1.5, borderColor: colors.danger, backgroundColor: colors.dangerSoft }}
+        >
+          <View style={[styles.row, { gap: spacing.sm }]}>
+            <TriangleAlert color={colors.danger} size={20} />
+            <AppText variant="heading" style={{ color: colors.danger }}>
+              {t('safety.hazardTitle')}
+            </AppText>
+          </View>
+          <AppText>
+            {t(hazard === 'gas' ? 'safety.hazardGas' : hazard === 'water' ? 'safety.hazardWater' : 'safety.hazardElectrical')}
+          </AppText>
+        </View>
+      ) : null}
+
+      {match ? (
+        <Panel style={{ marginTop: spacing.lg, gap: spacing.md }}>
+          <View style={[styles.row, { gap: spacing.sm }]}>
+            <Sparkles color={colors.primary} size={18} />
+            <AppText variant="heading" accessibilityRole="header">
+              {t(match.needsInspection ? 'book.problem.inspectTitle' : 'book.problem.suggestTitle')}
+            </AppText>
+          </View>
+          <AppText variant="caption" tone="muted">
+            {t(match.needsInspection ? 'book.problem.inspectBody' : 'book.problem.suggestBody')}
+          </AppText>
+          {draft.trade !== match.trade ? (
+            <View style={[styles.rowBetween, { gap: spacing.md }]}>
+              <AppText variant="bodyStrong" style={{ flex: 1 }}>
+                {t('book.problem.looksLike', { trade: t(`trades.${match.trade}`) })}
+              </AppText>
+              <Button variant="secondary" label={t('book.problem.chooseTrade', { trade: t(`trades.${match.trade}`) })} onPress={() => setTrade(match.trade)} />
+            </View>
+          ) : null}
+          {match.suggestions.map((s) => (
+            <View key={s.id} style={[styles.row, { gap: spacing.md }]}>
+              <SmallTintTile trade={match.trade} code={s.code} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="bodyStrong" numberOfLines={2}>
+                  {getLocalizedText(s.name, language)}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  {s.jobType === 'quick_fix' ? formatRupees(s.pricePaise) : t('book.problem.afterVisit', { price: formatRupees(s.pricePaise) })}
+                </AppText>
+              </View>
+              {s.jobType === 'quick_fix' && !match.needsInspection ? (
+                <Button
+                  variant="secondary"
+                  label={t('book.problem.book')}
+                  onPress={() => {
+                    startWithService(match.trade, s.id);
+                    router.push({ pathname: '/book/[trade]', params: { trade: match.trade } });
+                  }}
+                />
+              ) : null}
+            </View>
+          ))}
+        </Panel>
+      ) : null}
 
       {draft.trade ? (
         <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.accentSoft, borderRadius: 16, padding: spacing.lg }]}>
@@ -756,6 +959,7 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   slot: { flexBasis: '30%', flexGrow: 1, minHeight: 48, justifyContent: 'center' },
   dateChip: { minWidth: 60, minHeight: 64, alignItems: 'center', justifyContent: 'center' },
+  chip: { paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1 },
   chipBadge: { position: 'absolute', top: -8, paddingHorizontal: 5 },
   note: { flexDirection: 'row', alignItems: 'flex-start' },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

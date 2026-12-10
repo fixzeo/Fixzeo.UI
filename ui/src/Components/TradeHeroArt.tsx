@@ -33,7 +33,7 @@ const SPARK = '#F6C343';
 const WOOD = '#D9A066';
 const WOOD_DARK = '#B9824A';
 
-/** Per trade: what moves around the picture. Plumbing drips, electrical sparks, carpentry throws chips, waterproofing rains. */
+/** Per trade: what moves around the picture. Plumbing drips, electrical sparks, carpentry throws chips, furniture assembly sparkles, waterproofing rains. */
 const PARTICLES: Record<BookableTrade, Particle[]> = {
   plumbing: [
     { shape: 'drop', x: 112, y: 58, dx: 0, dy: 40, delay: 0, duration: 1300, color: WATER },
@@ -53,6 +53,13 @@ const PARTICLES: Record<BookableTrade, Particle[]> = {
     { shape: 'chip', x: 76, y: 96, dx: -26, dy: -58, delay: 300, duration: 1200, color: WOOD_DARK, spin: -260 },
     { shape: 'chip', x: 76, y: 96, dx: 40, dy: -50, delay: 600, duration: 1200, color: WOOD, spin: 220 },
     { shape: 'chip', x: 76, y: 96, dx: 58, dy: -22, delay: 900, duration: 1200, color: WOOD_DARK, spin: -320 },
+  ],
+  furniture_assembly: [
+    { shape: 'spark', x: 18, y: 24, dx: 0, dy: 0, delay: 0, duration: 1500, color: SPARK },
+    { shape: 'chip', x: 120, y: 100, dx: 22, dy: -46, delay: 250, duration: 1500, color: WOOD, spin: 200 },
+    { shape: 'spark', x: 132, y: 16, dx: 0, dy: 0, delay: 600, duration: 1500, color: '#FFFFFF' },
+    { shape: 'chip', x: 40, y: 104, dx: -24, dy: -44, delay: 900, duration: 1500, color: WOOD_DARK, spin: -240 },
+    { shape: 'spark', x: 8, y: 92, dx: 0, dy: 0, delay: 1150, duration: 1500, color: SPARK },
   ],
   waterproofing: [
     { shape: 'rain', x: 14, y: -10, dx: -10, dy: 64, delay: 0, duration: 1100, color: RAIN },

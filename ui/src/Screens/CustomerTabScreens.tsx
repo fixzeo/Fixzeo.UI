@@ -9,7 +9,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BOOKABLE_TRADES, useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
+import { useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
 import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
 import { getServiceArt } from '../Booking/ServiceIcons';
@@ -59,7 +59,7 @@ export function ServicesTabScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius, typography, shadows } = useTheme();
-  const { catalog, loading, startQuickFix, startWithService, startProblem } = useBookingDraft();
+  const { catalog, trades, loading, startQuickFix, startWithService, startProblem } = useBookingDraft();
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [filter, setFilter] = useState<BookableTrade | 'all'>('all');
@@ -67,7 +67,7 @@ export function ServicesTabScreen() {
   const q = query.trim().toLowerCase();
   const groups = useMemo(
     () =>
-      BOOKABLE_TRADES.map((trade) => ({
+      trades.map((trade) => ({
         trade,
         services: catalog.filter(
           (s) =>
@@ -76,7 +76,7 @@ export function ServicesTabScreen() {
             (!q || s.name.en.toLowerCase().includes(q) || s.name.hi.includes(q) || t(`trades.${trade}`).toLowerCase().includes(q)),
         ),
       })).filter((g) => g.services.length > 0),
-    [catalog, q, t],
+    [catalog, trades, q, t],
   );
 
   const open = (trade: BookableTrade, serviceId?: string) => {
@@ -137,7 +137,7 @@ export function ServicesTabScreen() {
             style={{ flexGrow: 0, marginHorizontal: -spacing.lg }}
             contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}
           >
-            {(['all', ...BOOKABLE_TRADES] as const).map((key) => {
+            {(['all', ...trades] as const).map((key) => {
               const active = filter === key;
               return (
                 <Pressable

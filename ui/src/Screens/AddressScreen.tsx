@@ -1,14 +1,16 @@
-import { useAuth } from '@fixzeo/api-client';
+import { useAuth, type GeoPoint } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { HOME_LABELS, buildAddressLine, validateNewHome, type HomeLabel, type NewHomeErrors } from '@fixzeo/shared';
 import { AppText, Button, Screen, SegmentedControl, TextField, useTheme } from '@fixzeo/ui';
-import { useRef, useState } from 'react';
-import { House } from 'lucide-react-native';
-import { View, type TextInputInstance } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { House, LocateFixed, MapPin } from 'lucide-react-native';
+import { ActivityIndicator, StyleSheet, View, type TextInputInstance } from 'react-native';
 
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
 import { StepHeader } from '../Components/StepHeader';
+import { LiveMap } from '../Components/LiveMap';
 import { PageHeader, Panel } from '../Components/Surfaces';
+import { describePlace, readDeviceLocation } from '../Location/DeviceLocation';
 
 const LABEL_KEYS = {
   Home: 'onboarding.address.labelHome',
@@ -16,7 +18,12 @@ const LABEL_KEYS = {
   Other: 'onboarding.address.labelOther',
 } as const;
 
-/** Sign-up step 2 (customers): first home address. Map pin and GPS come with the booking flow. */
+type Locate = { state: 'locating' } | { state: 'found'; point: GeoPoint } | { state: 'off' } | { state: 'manual' };
+
+/**
+ * Sign-up step 2 (customers): first home address. The phone's location is read straight away to pin
+ * the home and pre-fill the area and pincode; the person can always type the address instead.
+ */
 export function AddressScreen() {
   const { addHome } = useAuth();
   const { t } = useTranslation();
@@ -29,6 +36,37 @@ export function AddressScreen() {
   const [errors, setErrors] = useState<NewHomeErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [locate, setLocate] = useState<Locate>({ state: 'locating' });
+  const [attempt, setAttempt] = useState(0);
+  // Set once the person chooses to type the address, so a late lookup does not overwrite it.
+  const manualRef = useRef(false);
+
+  // Read the location on arrival (and on "Try again"); fill only fields the person has not typed in.
+  useEffect(() => {
+    let cancelled = false;
+    readDeviceLocation().then(async (found) => {
+      if (cancelled) return;
+      if (!found.ok) {
+        setLocate({ state: 'off' });
+        return;
+      }
+      const point = { lat: found.where.lat, lng: found.where.lng };
+      setLocate({ state: 'found', point });
+      const place = await describePlace(point);
+      if (cancelled || !place || manualRef.current) return;
+      setArea((current) => current || place.area);
+      if (place.pincode) setPincode((current) => current || place.pincode!);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+
+  function retryLocate() {
+    manualRef.current = false;
+    setLocate({ state: 'locating' });
+    setAttempt((n) => n + 1);
+  }
 
   const areaRef = useRef<TextInputInstance>(null);
   const landmarkRef = useRef<TextInputInstance>(null);
@@ -49,6 +87,7 @@ export function AddressScreen() {
         addressLine: buildAddressLine(input),
         landmark: landmark.trim() || undefined,
         pincode: pincode.trim(),
+        location: locate.state === 'found' ? locate.point : undefined,
       });
       // The onboarding layout sends the person to Home once a home exists.
     } catch (e) {
@@ -79,7 +118,47 @@ export function AddressScreen() {
       <StepHeader current={2} total={2} />
       <PageHeader icon={<House color={colors.primary} size={24} />} title={t('onboarding.address.title')} subtitle={t('onboarding.address.subtitle')} />
 
-      <Panel style={{ gap: spacing.lg }}>
+      <Panel style={{ gap: spacing.md }}>
+        {locate.state === 'locating' ? (
+          <View style={[styles.row, { gap: spacing.sm }]} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={colors.primary} size="small" />
+            <AppText tone="muted">{t('onboarding.address.locating')}</AppText>
+          </View>
+        ) : null}
+        {locate.state === 'found' ? (
+          <View style={{ gap: spacing.sm }}>
+            <LiveMap markers={[{ id: 'home', kind: 'home', point: locate.point }]} height={150} label={t('onboarding.address.located')} />
+            <View style={[styles.row, { gap: spacing.sm }]} accessibilityLiveRegion="polite">
+              <MapPin color={colors.success} size={18} />
+              <AppText variant="bodyStrong" style={{ flex: 1, color: colors.success }}>
+                {t('onboarding.address.located')}
+              </AppText>
+            </View>
+            <AppText variant="caption" tone="muted">
+              {t('onboarding.address.locatedHint')}
+            </AppText>
+            <Button variant="ghost" label={t('onboarding.address.notHere')} onPress={() => {
+                manualRef.current = true;
+                setLocate({ state: 'manual' });
+              }} />
+          </View>
+        ) : null}
+        {locate.state === 'off' || locate.state === 'manual' ? (
+          <View style={{ gap: spacing.sm }}>
+            <AppText tone="muted" accessibilityLiveRegion="polite">
+              {t(locate.state === 'off' ? 'onboarding.address.locateOff' : 'onboarding.address.manual')}
+            </AppText>
+            <Button
+              variant="secondary"
+              icon={<LocateFixed color={colors.primaryText} size={18} />}
+              label={t(locate.state === 'off' ? 'onboarding.address.retry' : 'onboarding.address.useCurrent')}
+              onPress={retryLocate}
+            />
+          </View>
+        ) : null}
+      </Panel>
+
+      <Panel style={{ gap: spacing.lg, marginTop: spacing.md }}>
         <View style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
           <AppText variant="label" tone="muted">
             {t('onboarding.address.saveAs')}
@@ -96,7 +175,6 @@ export function AddressScreen() {
           placeholder={t('onboarding.address.flatPlaceholder')}
           value={flat}
           onChangeText={edit('flat', setFlat)}
-          autoFocus
           maxLength={80}
           returnKeyType="next"
           submitBehavior="submit"
@@ -147,3 +225,7 @@ export function AddressScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center' },
+});

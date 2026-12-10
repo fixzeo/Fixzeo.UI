@@ -9,7 +9,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BOOKABLE_TRADES, isBookableTrade, useBookingDraft } from '../Booking/BookingDraft';
+import { isBookableTrade, useBookingDraft } from '../Booking/BookingDraft';
 import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
 import { POPULAR_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
@@ -29,7 +29,7 @@ export function CustomerHomeScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius, isDark } = useTheme();
-  const { home, catalog, startQuickFix, startProblem, startWithService } = useBookingDraft();
+  const { home, catalog, trades, startQuickFix, startProblem, startWithService } = useBookingDraft();
   const bookings = useBookingQuery((c) => c.listBookings(), []);
 
   const reloadBookings = bookings.reload;
@@ -45,10 +45,6 @@ export function CustomerHomeScreen() {
   const live = (bookings.data ?? []).find((b) => b.requestedNow && LIVE.includes(b.status));
   const recent = (bookings.data ?? []).filter((b) => b !== live).slice(0, 2);
   const popular = POPULAR_SERVICE_CODES.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter((s): s is NonNullable<typeof s> => !!s);
-  const fromPrice = (trade: string) => {
-    const prices = catalog.filter((s) => s.trade === trade && s.jobType === 'quick_fix').map((s) => s.pricePaise);
-    return prices.length ? formatRupees(Math.min(...prices)) : null;
-  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -145,14 +141,13 @@ export function CustomerHomeScreen() {
         {/* ---------------- Trades as category tiles ---------------- */}
         <Section title={t('home.quickFixTitle')}>
           <View style={[styles.grid, { rowGap: spacing.md }]}>
-            {BOOKABLE_TRADES.map((trade) => {
-              const price = fromPrice(trade);
+            {trades.map((trade) => {
               const name = t(`trades.${trade}`);
               return (
                 <Pressable
                   key={trade}
                   accessibilityRole="button"
-                  accessibilityLabel={price ? `${name}, ${t('home.fromPrice', { price })}` : name}
+                  accessibilityLabel={name}
                   onPress={() => {
                     startQuickFix(trade);
                     router.push({
@@ -162,15 +157,10 @@ export function CustomerHomeScreen() {
                   }}
                   style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
                 >
-                  <TradeIcon trade={trade} size={62} round />
+                  <TradeIcon trade={trade} size={66} round navy />
                   <AppText variant="label" align="center" numberOfLines={2}>
                     {name}
                   </AppText>
-                  {price ? (
-                    <AppText variant="caption" tone="muted" align="center" style={{ fontSize: 11, lineHeight: 14, marginTop: -4 }}>
-                      {t('home.fromPrice', { price })}
-                    </AppText>
-                  ) : null}
                 </Pressable>
               );
             })}
