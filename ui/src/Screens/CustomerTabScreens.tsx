@@ -352,7 +352,8 @@ export function AccountTabScreen() {
                   styles.langOption,
                   {
                     borderRadius: radius.md,
-                    paddingHorizontal: spacing.lg,
+                    paddingHorizontal: spacing.sm,
+                    gap: spacing.xs,
                     borderWidth: 1.5,
                     borderColor: selected ? colors.primary : colors.border,
                     backgroundColor: selected ? colors.primary : pressed ? colors.primarySoft : colors.surface,
@@ -362,7 +363,7 @@ export function AccountTabScreen() {
                 <AppText variant="bodyStrong" tone={selected ? 'onPrimary' : 'default'}>
                   {LANGUAGE_LABELS[lang]}
                 </AppText>
-                {selected ? <Check color={colors.onPrimary} size={18} /> : null}
+                {selected ? <Check color={colors.onPrimary} size={16} /> : null}
               </Pressable>
             );
           })}
@@ -419,5 +420,5 @@ const styles = StyleSheet.create({
   plus: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   clear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
-  langOption: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
+  langOption: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 48 },
 });

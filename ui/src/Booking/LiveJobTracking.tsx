@@ -161,7 +161,7 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
                 </AppText>
                 {at ? (
                   <AppText variant="caption" tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
-                    {new Date(at).toLocaleTimeString(language === 'hi' ? 'hi-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
+                    {new Date(at).toLocaleTimeString(`${language}-IN`, { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
                   </AppText>
                 ) : null}
               </View>
