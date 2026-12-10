@@ -2,14 +2,17 @@ import { useAuth, type GeoPoint } from '@fixzeo/api-client';
 import { useTranslation } from '@fixzeo/i18n';
 import { HOME_LABELS, buildAddressLine, validateNewHome, type HomeLabel, type NewHomeErrors } from '@fixzeo/shared';
 import { AppText, Button, Screen, SegmentedControl, TextField, useTheme } from '@fixzeo/ui';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { House, LocateFixed, MapPin } from 'lucide-react-native';
 import { ActivityIndicator, StyleSheet, View, type TextInputInstance } from 'react-native';
 
 import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
-import { StepHeader } from '../Components/StepHeader';
+import { useBookingDraft } from '../Booking/BookingDraft';
+import { TopBar } from '../Components/TopBar';
 import { LiveMap } from '../Components/LiveMap';
 import { PageHeader, Panel } from '../Components/Surfaces';
+import { useCurrentPlace } from '../Location/CurrentPlace';
 import { describePlace, readDeviceLocation } from '../Location/DeviceLocation';
 
 const LABEL_KEYS = {
@@ -21,28 +24,36 @@ const LABEL_KEYS = {
 type Locate = { state: 'locating' } | { state: 'found'; point: GeoPoint } | { state: 'off' } | { state: 'manual' };
 
 /**
- * Sign-up step 2 (customers): first home address. The phone's location is read straight away to pin
- * the home and pre-fill the area and pincode; the person can always type the address instead.
+ * Add an address, opened from the booking flow (customers give their address when they first book,
+ * not at sign-up). Starts from the location Home already found, or reads it now, to pin the home and
+ * pre-fill the area and pincode; the person can always type the address instead. Goes back to the
+ * booking once the new address has loaded.
  */
 export function AddressScreen() {
   const { addHome } = useAuth();
+  const router = useRouter();
+  const { homes, reload } = useBookingDraft();
+  const { current } = useCurrentPlace();
+  const known = current.state === 'found' ? current : null;
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
   const [label, setLabel] = useState<HomeLabel>('Home');
   const [flat, setFlat] = useState('');
-  const [area, setArea] = useState('');
+  const [area, setArea] = useState(known?.place?.area ?? '');
   const [landmark, setLandmark] = useState('');
-  const [pincode, setPincode] = useState('');
+  const [pincode, setPincode] = useState(known?.place?.pincode ?? '');
   const [errors, setErrors] = useState<NewHomeErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [locate, setLocate] = useState<Locate>({ state: 'locating' });
+  const [locate, setLocate] = useState<Locate>(known ? { state: 'found', point: known.point } : { state: 'locating' });
+  const [savedFrom, setSavedFrom] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Set once the person chooses to type the address, so a late lookup does not overwrite it.
   const manualRef = useRef(false);
 
   // Read the location on arrival (and on "Try again"); fill only fields the person has not typed in.
   useEffect(() => {
+    if (known && attempt === 0) return;
     let cancelled = false;
     readDeviceLocation().then(async (found) => {
       if (cancelled) return;
@@ -60,7 +71,14 @@ export function AddressScreen() {
     return () => {
       cancelled = true;
     };
+    // `known` is only the starting point; later changes to it must not trigger a new look-up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attempt]);
+
+  // Saved: go back to the booking once the new address is in the booking data.
+  useEffect(() => {
+    if (savedFrom !== null && homes.length > savedFrom) router.back();
+  }, [savedFrom, homes.length, router]);
 
   function retryLocate() {
     manualRef.current = false;
@@ -89,7 +107,8 @@ export function AddressScreen() {
         pincode: pincode.trim(),
         location: locate.state === 'found' ? locate.point : undefined,
       });
-      // The onboarding layout sends the person to Home once a home exists.
+      setSavedFrom(homes.length);
+      reload();
     } catch (e) {
       setSubmitError(t(getAuthErrorMessageKey(e)));
       setSaving(false);
@@ -115,7 +134,7 @@ export function AddressScreen() {
         </>
       }
     >
-      <StepHeader current={2} total={2} />
+      <TopBar back />
       <PageHeader icon={<House color={colors.primary} size={24} />} title={t('onboarding.address.title')} subtitle={t('onboarding.address.subtitle')} />
 
       <Panel style={{ gap: spacing.md }}>

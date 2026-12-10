@@ -15,6 +15,7 @@ import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
 import { POPULAR_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
 import { HomeCarousel } from '../Components/HomeCarousel';
 import { JobTicket, TicketStatus } from '../Components/JobTicket';
+import { useCurrentPlace } from '../Location/CurrentPlace';
 
 const LIVE: Booking['status'][] = ['new', 'scheduled', 'in_progress'];
 
@@ -42,6 +43,16 @@ export function CustomerHomeScreen() {
   );
 
   const firstName = account?.fullName?.split(' ')[0] ?? '';
+  // Top-left: the saved address, or (before one is saved) where the phone is, like other apps.
+  const { current: place, retry: retryPlace } = useCurrentPlace();
+  const locationOff = !home && place.state === 'off';
+  const where = home
+    ? { title: translateHomeLabel(home.label, t), subtitle: home.addressLine }
+    : place.state === 'found' && place.place
+      ? { title: place.place.title, subtitle: place.place.subtitle }
+      : locationOff
+        ? { title: t('home.locationOff'), subtitle: t('home.locationOffHint') }
+        : { title: firstName ? t('home.greetingName', { name: firstName }) : t('home.customer.greeting'), subtitle: null };
   const live = (bookings.data ?? []).find((b) => b.requestedNow && LIVE.includes(b.status));
   const recent = (bookings.data ?? []).filter((b) => b !== live).slice(0, 2);
   const popular = POPULAR_SERVICE_CODES.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter((s): s is NonNullable<typeof s> => !!s);
@@ -55,27 +66,27 @@ export function CustomerHomeScreen() {
             <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, gap: spacing.sm }}>
               <View style={[styles.row, { gap: spacing.md }]}>
                 <Pressable
-                  onPress={() => router.navigate('/account')}
+                  onPress={() => (locationOff ? retryPlace() : router.navigate('/account'))}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.row, { flex: 1, gap: spacing.sm, opacity: pressed ? 0.7 : 1 }]}
                 >
                   <MapPin color={colors.onInk} size={20} />
                   <View style={{ flexShrink: 1 }}>
                     <AppText variant="heading" numberOfLines={1} style={{ color: colors.onInk }}>
-                      {home ? translateHomeLabel(home.label, t) : firstName ? t('home.greetingName', { name: firstName }) : t('home.customer.greeting')}
+                      {where.title}
                     </AppText>
-                    {home ? (
+                    {where.subtitle ? (
                       <AppText variant="caption" numberOfLines={1} style={{ color: colors.onInkMuted }}>
-                        {home.addressLine}
+                        {where.subtitle}
                       </AppText>
                     ) : null}
                   </View>
-                  {home ? <ChevronDown color={colors.onInk} size={16} /> : null}
+                  {where.subtitle && !locationOff ? <ChevronDown color={colors.onInk} size={16} /> : null}
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('tabs.account')}
-                  onPress={() => router.navigate('/account')}
+                  onPress={() => (locationOff ? retryPlace() : router.navigate('/account'))}
                   style={({ pressed }) => [styles.avatar, { backgroundColor: pressed ? colors.primarySoft : colors.surface }]}
                 >
                   <AppText variant="heading" tone="primary">

@@ -4,7 +4,7 @@ import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, 
 import { AppText, Button, NEUTRAL_ART_CARD, Screen, ServiceArt, TextField, useTheme, type ServiceArtKind } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { Check, Sparkles, ChevronRight, Clock, House, MessageSquareText, Pencil, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
+import { Check, Sparkles, ChevronRight, Clock, House, MapPin, MessageSquareText, Pencil, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -539,7 +539,7 @@ export function ChooseTimeScreen() {
   const { t } = useTranslation();
   const { spacing, colors, radius } = useTheme();
   const client = useBookingClient();
-  const { draft, home, setSlot, setNow } = useBookingDraft();
+  const { draft, home, loading, setSlot, setNow } = useBookingDraft();
   // Computed once per visit, so the lists do not shift while choosing.
   const [days] = useState(() => getBookableSlotDays());
   const openDays = days.filter((d) => d.slots.some((s) => s.available));
@@ -579,6 +579,29 @@ export function ChooseTimeScreen() {
     if (c === 'now') setNow();
   };
   const weekdays = t('dates.weekdays').split(',');
+
+  // No address yet (customers add it when they first book): ask for it before showing times, since
+  // times and the service area depend on it.
+  if (!home) {
+    return (
+      <Screen footer={loading ? undefined : <Button size="large" label={t('book.address.cta')} onPress={() => router.push('/book/address')} />}>
+        <TopBar back />
+        {loading ? (
+          <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
+        ) : (
+          <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+            <View style={[styles.row, { gap: spacing.sm }]}>
+              <MapPin color={colors.primary} size={22} />
+              <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
+                {t('book.address.title')}
+              </AppText>
+            </View>
+            <AppText tone="muted">{t('book.address.body')}</AppText>
+          </View>
+        )}
+      </Screen>
+    );
+  }
 
   return (
     <Screen footer={<Button size="large" label={t('timing.cta')} disabled={!ready} onPress={() => router.push('/book/review')} />}>
