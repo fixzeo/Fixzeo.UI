@@ -16,11 +16,11 @@ import { getServiceArt } from '../Booking/ServiceIcons';
 import { IconBadge, Panel } from '../Components/Surfaces';
 import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
-/** Page frame for a tab: safe area, padded scroll, big title. */
+/** Page frame for a tab: white page, safe area, padded scroll, big title. */
 function TabPage({ title, children, header }: { title: string; children: React.ReactNode; header?: React.ReactNode }) {
   const { colors, spacing } = useTheme();
   return (
-    <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.surface }]}>
       <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.lg }}>
         <AppText variant="title" accessibilityRole="header">
           {title}
