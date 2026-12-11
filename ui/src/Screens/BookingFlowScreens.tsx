@@ -584,7 +584,7 @@ export function ChooseTimeScreen() {
   // times and the service area depend on it.
   if (!home) {
     return (
-      <Screen footer={loading ? undefined : <Button size="large" label={t('book.address.cta')} onPress={() => router.push('/book/address')} />}>
+      <Screen plain footer={loading ? undefined : <Button size="large" label={t('book.address.cta')} onPress={() => router.push('/book/address')} />}>
         <TopBar back />
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
@@ -810,7 +810,7 @@ export function ReviewBookingScreen() {
   const isNow = draft.when === 'now' && !isProblem;
   if (!draft.trade || (!isNow && !draft.slotStart) || !home) {
     return (
-      <Screen>
+      <Screen plain>
         <TopBar back />
         <LoadState loading={false} error={new Error()} onRetry={() => router.back()} />
       </Screen>
