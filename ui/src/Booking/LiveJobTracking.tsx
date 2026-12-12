@@ -3,7 +3,7 @@ import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { AppText, ExpertAvatar, useTheme } from '@fixzeo/ui';
 import { BadgeCheck, Check, PartyPopper, Search } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -102,19 +102,37 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
         <JobTicket>
           <TicketStatus>{t(`live.steps.${current}`)}</TicketStatus>
           <View style={[styles.row, { gap: spacing.md }]}>
-            <ExpertAvatar size={56} />
+            {live.pro.photoUrl ? (
+              <Image
+                source={{ uri: live.pro.photoUrl }}
+                accessibilityLabel={t('live.photoOf', { name: live.pro.name })}
+                style={[styles.photo, { borderColor: colors.onInk }]}
+              />
+            ) : (
+              <ExpertAvatar size={56} />
+            )}
             <View style={{ flex: 1, gap: 2 }}>
-              <View style={[styles.row, { gap: spacing.xs }]}>
-                <AppText variant="title" style={{ color: colors.onInk, flexShrink: 1 }} numberOfLines={1}>
-                  {live.pro.name}
-                </AppText>
-                <BadgeCheck color={colors.onInkMuted} size={18} accessibilityLabel={t('live.acceptedTitle')} />
-              </View>
+              <AppText variant="title" style={{ color: colors.onInk }} numberOfLines={1}>
+                {live.pro.name}
+              </AppText>
+              {live.pro.verified ? (
+                <View style={[styles.row, styles.verified, { backgroundColor: colors.successSoft, borderRadius: radius.pill }]}>
+                  <BadgeCheck color={colors.success} size={14} />
+                  <AppText variant="label" style={{ color: colors.success }}>
+                    {t('live.verified')}
+                  </AppText>
+                </View>
+              ) : null}
               <AppText variant="caption" style={{ color: colors.onInkMuted }}>
                 {t('live.level', { level: live.pro.level })}, {t('live.jobsDone', { count: live.pro.jobsDone })}
               </AppText>
             </View>
           </View>
+          {live.pro.photoUrl && (live.status === 'accepted' || live.status === 'en_route' || live.status === 'arrived') ? (
+            <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+              {t('live.checkFace')}
+            </AppText>
+          ) : null}
 
           {live.startCode ? (
             <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
@@ -183,6 +201,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  photo: { width: 56, height: 56, borderRadius: 28, borderWidth: 2 },
+  verified: { gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2 },
   digit: { width: 52, height: 60, alignItems: 'center', justifyContent: 'center' },
   innerDot: { width: 8, height: 8, borderRadius: 4 },
   stepDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
