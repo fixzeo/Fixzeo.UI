@@ -126,8 +126,51 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
               <AppText variant="caption" style={{ color: colors.onInkMuted }}>
                 {t('live.level', { level: live.pro.level })}, {t('live.jobsDone', { count: live.pro.jobsDone })}
               </AppText>
+              {live.crew ? (
+                <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+                  {t('live.team', { crew: live.crew.name })}
+                </AppText>
+              ) : null}
             </View>
           </View>
+          {live.partners.length ? (
+            <View style={{ gap: spacing.sm }}>
+              <AppText variant="label" style={{ color: colors.onInkMuted }}>
+                {t('live.alsoComing')}
+              </AppText>
+              {live.partners.map((p, i) => (
+                <View key={i} style={[styles.row, { gap: spacing.md }]}>
+                  {p.photoUrl ? (
+                    <Image
+                      source={{ uri: p.photoUrl }}
+                      accessibilityLabel={t('live.photoOf', { name: p.name })}
+                      style={[styles.partnerPhoto, { borderColor: colors.onInk }]}
+                    />
+                  ) : (
+                    <ExpertAvatar size={44} />
+                  )}
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <AppText variant="bodyStrong" style={{ color: colors.onInk }} numberOfLines={1}>
+                      {p.name}
+                    </AppText>
+                    <View style={[styles.row, { gap: spacing.sm }]}>
+                      {p.verified ? (
+                        <View style={[styles.row, styles.verified, { backgroundColor: colors.successSoft, borderRadius: radius.pill }]}>
+                          <BadgeCheck color={colors.success} size={14} />
+                          <AppText variant="label" style={{ color: colors.success }}>
+                            {t('live.verified')}
+                          </AppText>
+                        </View>
+                      ) : null}
+                      <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+                        {t('live.partnerLevel', { level: p.level })}
+                      </AppText>
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
           {live.pro.photoUrl && (live.status === 'accepted' || live.status === 'en_route' || live.status === 'arrived') ? (
             <AppText variant="caption" style={{ color: colors.onInkMuted }}>
               {t('live.checkFace')}
@@ -202,6 +245,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   photo: { width: 56, height: 56, borderRadius: 28, borderWidth: 2 },
+  partnerPhoto: { width: 44, height: 44, borderRadius: 22, borderWidth: 2 },
   verified: { gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2 },
   digit: { width: 52, height: 60, alignItems: 'center', justifyContent: 'center' },
   innerDot: { width: 8, height: 8, borderRadius: 4 },
