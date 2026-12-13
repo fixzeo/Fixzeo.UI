@@ -1,6 +1,6 @@
 import { useAuth, useBookingClient, useBookingQuery, usePolling, type Booking, type LiveStatus } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees, type Trade } from '@fixzeo/shared';
+import { formatRupees } from '@fixzeo/shared';
 import { AppText, DiagnoseArt, NEUTRAL_ART_CARD, ServiceArt, useTheme, type ServiceArtKind } from '@fixzeo/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';

@@ -2,9 +2,9 @@ import { usePolling, useBookingClient, useBookingQuery, type Booking, type LiveS
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, type CaseStatus } from '@fixzeo/shared';
 import { AppText, Button, Screen, useTheme } from '@fixzeo/ui';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarDays, CircleCheck, ClipboardList, MapPin, Zap } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';

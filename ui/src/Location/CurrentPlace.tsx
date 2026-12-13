@@ -4,7 +4,7 @@ import { AppText, useTheme } from '@fixzeo/ui';
 import * as Location from 'expo-location';
 import { MapPin } from 'lucide-react-native';
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
