@@ -45,6 +45,8 @@ export function BookingDetailScreen() {
   const [askCancel, setAskCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The customer just said no to another day: say what happens next (the request card is gone).
+  const [declinedDay, setDeclinedDay] = useState(false);
 
   const b = booking.data;
 
@@ -150,10 +152,22 @@ export function BookingDetailScreen() {
               }}
             />
           ) : null}
-          {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
+          {/* A decision waiting for the customer comes first, above the progress steps. */}
           {live && live.extension ? (
-            <ExtensionRequestCard live={live} onAnswered={async () => setLive(await client.liveStatus(id))} />
+            <ExtensionRequestCard
+              live={live}
+              onAnswered={async (approved) => {
+                setDeclinedDay(!approved);
+                setLive(await client.liveStatus(id));
+              }}
+            />
           ) : null}
+          {declinedDay && live && !live.extension && live.status === 'started' ? (
+            <Panel style={{ backgroundColor: colors.surfaceRaised }}>
+              <AppText accessibilityLiveRegion="polite">{t('extension.declinedNote')}</AppText>
+            </Panel>
+          ) : null}
+          {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
           {live ? <NextVisitBanner live={live} /> : null}
           {live && live.status === 'en_route' ? <ExpertLiveMap jobId={live.jobId} /> : null}
           {live && sosAvailable(live) ? <SosButton onRaise={(where) => client.raiseSos(live.jobId, where)} /> : null}
@@ -179,7 +193,7 @@ export function BookingDetailScreen() {
               ) : b.requestedNow ? (
                 <View style={[styles.row, { gap: spacing.md }]}>
                   <IconBadge icon={<Zap color={colors.primary} size={16} />} size={32} />
-                  <AppText variant="bodyStrong">{t('timing.nowLabel')}</AppText>
+                  <AppText variant="bodyStrong">{nowText(b, live, t)}</AppText>
                 </View>
               ) : null}
               {b.home ? (
@@ -201,7 +215,8 @@ export function BookingDetailScreen() {
             ) : null}
             <View style={{ gap: spacing.sm }}>
               {b.items.length === 0 ? <AppText>{t('bookings.diagnosisVisit')}</AppText> : null}
-              {b.items.map((i) => (
+              {/* Once a quote is approved, the bill is the quote (the visit fee is waived). */}
+              {(billFromQuote(b) ? b.quote!.items : b.items).map((i) => (
                 <View key={i.serviceId} style={[styles.rowBetween, { gap: spacing.md }]}>
                   <AppText style={{ flex: 1 }}>
                     {getLocalizedText(i.name, language)}
@@ -210,6 +225,11 @@ export function BookingDetailScreen() {
                   <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(i.unitPricePaise * i.quantity)}</AppText>
                 </View>
               ))}
+              {billFromQuote(b) ? (
+                <AppText variant="caption" tone="muted">
+                  {t('bookings.quote.feeWaivedDone')}
+                </AppText>
+              ) : null}
             </View>
             <View
               style={[
@@ -240,6 +260,7 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
   const { colors, spacing, radius } = useTheme();
   const [busy, setBusy] = useState<'approve' | 'decline' | null>(null);
   const [askDecline, setAskDecline] = useState(false);
+  const [askApprove, setAskApprove] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (booking.jobType !== 'diagnose_and_fix') return null;
@@ -265,6 +286,7 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
     try {
       await client.respondQuote(booking.id, approve);
       setAskDecline(false);
+      setAskApprove(false);
       onChanged();
     } catch (e) {
       setError(t(getBookingErrorMessageKey(e)));
@@ -334,9 +356,23 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
                 </View>
               </View>
             </>
+          ) : askApprove ? (
+            <>
+              <AppText variant="caption" align="center">
+                {t('bookings.quote.approveConfirm', { total: formatRupees(quote.totalPaise) })}
+              </AppText>
+              <View style={[styles.row, { gap: spacing.sm }]}>
+                <View style={{ flex: 1 }}>
+                  <Button variant="secondary" label={t('bookings.quote.keep')} disabled={!!busy} onPress={() => setAskApprove(false)} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button label={t('bookings.quote.approveYes')} loading={busy === 'approve'} disabled={!!busy} onPress={() => respond(true)} />
+                </View>
+              </View>
+            </>
           ) : (
             <>
-              <Button size="large" label={t('bookings.quote.approve')} loading={busy === 'approve'} disabled={!!busy} onPress={() => respond(true)} />
+              <Button size="large" label={t('bookings.quote.approve')} disabled={!!busy} onPress={() => setAskApprove(true)} />
               <Button variant="ghost" label={t('bookings.quote.decline')} disabled={!!busy} onPress={() => setAskDecline(true)} />
             </>
           )}
@@ -348,6 +384,18 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
       )}
     </Panel>
   );
+}
+
+/** An approved quote replaces the inspection fee in the bill. */
+function billFromQuote(b: Booking): boolean {
+  return !!b.quote && (b.status === 'approved' || b.status === 'in_progress' || b.status === 'completed');
+}
+
+/** What an instant booking's time line says: the wait while it is coming, the booked day for a later visit, otherwise just "Instant booking". */
+function nowText(b: Booking, live: LiveStatus | null, t: ReturnType<typeof useTranslation>['t']): string {
+  if (live?.nextVisit) return formatSlotTime(live.nextVisit.start, t);
+  const coming = !live || ['requested', 'matched', 'accepted', 'en_route'].includes(live.status);
+  return CANCELLABLE.includes(b.status) && coming ? t('timing.nowLabel') : t('timing.nowBooked');
 }
 
 const styles = StyleSheet.create({

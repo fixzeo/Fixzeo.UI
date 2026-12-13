@@ -6,7 +6,7 @@ import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Check, ChevronRight, Languages, LogOut, MapPin, Plus, Search, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
@@ -115,7 +115,7 @@ export function ServicesTabScreen() {
               placeholder={t('servicesTab.search')}
               placeholderTextColor={colors.textFaint}
               accessibilityLabel={t('servicesTab.search')}
-              style={[styles.search, { color: colors.text, fontFamily: typography.body.fontFamily }]}
+              style={[styles.search, NO_WEB_OUTLINE, { color: colors.text, fontFamily: typography.body.fontFamily }]}
             />
             {query ? (
               <Pressable
@@ -410,9 +410,14 @@ export function AccountTabScreen() {
   );
 }
 
+// The pill around the search field already shows focus; drop the browser's own ring on web
+// (React Native's style types have no 'none', which react-native-web passes through).
+const NO_WEB_OUTLINE = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  // The pill around the field already shows focus: no second browser outline on web.
   search: { flex: 1, minHeight: 50, fontSize: 16 },
   chip: { minHeight: 38, paddingHorizontal: 14, borderWidth: 1 },
   card: { flex: 1, overflow: 'hidden' },

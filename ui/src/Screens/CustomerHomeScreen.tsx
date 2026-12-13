@@ -54,8 +54,9 @@ export function CustomerHomeScreen() {
       : locationOff
         ? { title: t('home.locationOff'), subtitle: t('home.locationOffHint') }
         : { title: firstName ? t('home.greetingName', { name: firstName }) : t('home.customer.greeting'), subtitle: null };
-  const live = (bookings.data ?? []).find((b) => b.requestedNow && LIVE.includes(b.status));
-  const recent = (bookings.data ?? []).filter((b) => b !== live).slice(0, 2);
+  // Every running "now" job gets its own card (two experts can be on the way at once).
+  const liveJobs = (bookings.data ?? []).filter((b) => b.requestedNow && LIVE.includes(b.status));
+  const recent = (bookings.data ?? []).filter((b) => !liveJobs.includes(b)).slice(0, 2);
   const byCode = (codes: string[]) =>
     codes.map((code) => catalog.find((s) => s.code.replace(/^dev-/, '') === code)).filter((s): s is NonNullable<typeof s> => !!s);
   const popular = byCode(POPULAR_SERVICE_CODES);
@@ -154,17 +155,20 @@ export function CustomerHomeScreen() {
         />
 
         {/* ---------------- Live job ---------------- */}
-        {live ? (
-          <View style={{ paddingHorizontal: spacing.lg }}>
-            <LiveTicket
-              booking={live}
-              onPress={() =>
-                router.push({
-                  pathname: '/bookings/[id]',
-                  params: { id: live.id },
-                })
-              }
-            />
+        {liveJobs.length > 0 ? (
+          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
+            {liveJobs.map((live) => (
+              <LiveTicket
+                key={live.id}
+                booking={live}
+                onPress={() =>
+                  router.push({
+                    pathname: '/bookings/[id]',
+                    params: { id: live.id },
+                  })
+                }
+              />
+            ))}
           </View>
         ) : null}
 

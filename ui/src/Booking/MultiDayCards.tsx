@@ -10,7 +10,7 @@ import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
 import { formatSlotTime } from './BookingFormatters';
 
 /** The expert asks for another day: what is done, what is left, when they would come back. */
-export function ExtensionRequestCard({ live, onAnswered }: { live: LiveStatus; onAnswered: () => void }) {
+export function ExtensionRequestCard({ live, onAnswered }: { live: LiveStatus; onAnswered: (approved: boolean) => void }) {
   const client = useBookingClient();
   const { t } = useTranslation();
   const { colors, spacing, radius } = useTheme();
@@ -25,7 +25,7 @@ export function ExtensionRequestCard({ live, onAnswered }: { live: LiveStatus; o
     setError(null);
     try {
       await client.respondExtension(ext.id, approve);
-      onAnswered();
+      onAnswered(approve);
     } catch (e) {
       setError(t(getBookingErrorMessageKey(e)));
     } finally {

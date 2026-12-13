@@ -13,7 +13,8 @@ type TabName = keyof typeof TAB_ICONS;
 
 /**
  * Bottom bar: a flat white bar with Home, Services, a centre "Describe the problem" button,
- * Bookings, Account. The current tab is in the brand colour with a short indicator above it.
+ * Bookings, Account. The current tab sits on a soft brand-colour pill; the centre button is a raised
+ * round action, so it never reads as the selected tab.
  */
 function CustomerTabBar({ state, navigateToTab }: BottomTabBarProps) {
   const router = useRouter();
@@ -40,8 +41,9 @@ function CustomerTabBar({ state, navigateToTab }: BottomTabBarProps) {
         }}
         style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}
       >
-        <View style={[styles.indicator, { backgroundColor: focused ? colors.primary : 'transparent' }]} />
-        <Icon color={color} size={22} strokeWidth={focused ? 2.4 : 1.8} />
+        <View style={[styles.pill, { backgroundColor: focused ? colors.primarySoft : 'transparent' }]}>
+          <Icon color={color} size={22} strokeWidth={focused ? 2.4 : 1.8} />
+        </View>
         <AppText
           variant="caption"
           numberOfLines={1}
@@ -66,11 +68,14 @@ function CustomerTabBar({ state, navigateToTab }: BottomTabBarProps) {
               startProblem(null);
               router.push('/book/problem');
             }}
-            style={({ pressed }) => [styles.fab, { backgroundColor: pressed ? colors.primaryPressed : colors.primary }]}
+            style={({ pressed }) => [
+              styles.fab,
+              { backgroundColor: pressed ? colors.primaryPressed : colors.primary, borderColor: colors.surface, boxShadow: '0px 4px 12px rgba(16, 37, 77, 0.25)' },
+            ]}
           >
-            <MessageSquareText color={colors.onPrimary} size={20} />
+            <MessageSquareText color={colors.onPrimary} size={22} />
           </Pressable>
-          <AppText variant="label" numberOfLines={1} style={{ color: colors.primary, fontSize: 11, lineHeight: 14 }}>
+          <AppText variant="caption" numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11, lineHeight: 14 }}>
             {t('tabs.fix')}
           </AppText>
         </View>
@@ -96,6 +101,6 @@ export function CustomerTabs() {
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'stretch', minHeight: 60 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 58 },
-  indicator: { position: 'absolute', top: 0, width: 28, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3 },
-  fab: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  pill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  fab: { width: 52, height: 52, borderRadius: 26, borderWidth: 4, marginTop: -22, alignItems: 'center', justifyContent: 'center' },
 });

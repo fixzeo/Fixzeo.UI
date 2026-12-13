@@ -1,6 +1,6 @@
 import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours } from '@fixzeo/shared';
+import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus } from '@fixzeo/shared';
 import { AppText, Button, NEUTRAL_ART_CARD, Screen, ServiceArt, TextField, useTheme, type ServiceArtKind } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { isBookableTrade, useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
-import { formatRelativeDay, formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
+import { formatRelativeDay, formatSlotTime, getDaysFromToday, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { QuantityStepper, TradeIcon } from '../Booking/BookingComponents';
 import { getServiceArt } from '../Booking/ServiceIcons';
 import { IconBadge, PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
@@ -91,7 +91,7 @@ export function QuickFixItemsScreen() {
                   <View style={[styles.track, { width: `${progress * 100}%`, backgroundColor: colors.primary }]} />
                 </View>
                 <AppText variant="caption" tone="muted">
-                  {t('book.services.minimum', { amount: formatRupees(MIN_BOOKING_PAISE) })}
+                  {t('book.services.minimum', { amount: formatRupees(MIN_BOOKING_PAISE), short: formatRupees(MIN_BOOKING_PAISE - (total ?? 0)) })}
                 </AppText>
               </View>
             ) : null}
@@ -404,8 +404,30 @@ export function DescribeProblemScreen() {
     if (draft.mode !== 'problem') startProblem(null);
   }, [draft.mode, startProblem]);
 
+  // Say what is missing instead of a grey button with no reason, and point to suggestions that
+  // may be below the fold.
+  const left = 10 - description.trim().length;
+  const footerHint = !draft.trade
+    ? t('book.problem.needTrade')
+    : left > 0
+      ? t('book.problem.needMore', { count: left })
+      : match && !match.needsInspection && match.suggestions.some((sv) => sv.jobType === 'quick_fix')
+        ? t('book.problem.suggestBelow')
+        : null;
+
   return (
-    <Screen footer={<Button size="large" label={t('book.problem.cta')} disabled={!ready} onPress={() => router.push('/book/slot')} />}>
+    <Screen
+      footer={
+        <View style={{ gap: spacing.sm }}>
+          {footerHint ? (
+            <AppText variant="caption" tone="muted" align="center" accessibilityLiveRegion="polite">
+              {footerHint}
+            </AppText>
+          ) : null}
+          <Button size="large" label={t('book.problem.cta')} disabled={!ready} onPress={() => router.push('/book/slot')} />
+        </View>
+      }
+    >
       <TopBar back />
       <PageHeader icon={<MessageSquareText color={colors.primary} size={24} />} title={t('book.problem.title')} subtitle={t('book.problem.subtitle')} />
 
@@ -446,7 +468,7 @@ export function DescribeProblemScreen() {
           onChangeText={setDescription}
           multiline
           maxLength={2000}
-          helper={t('book.problem.helper')}
+          helper={left > 0 ? t('book.problem.helper') : undefined}
           textAlignVertical="top"
         />
       </Panel>
@@ -528,6 +550,10 @@ export function DescribeProblemScreen() {
   );
 }
 
+/** Bookings that count towards the open-bookings limit (book_case() on the server). */
+const OPEN_LIMIT_STATUSES: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled', 'in_progress'];
+const MAX_OPEN_BOOKINGS = 5;
+
 // ---------------------------------------------------------------------------
 // /book/slot: when? Now (quick fix only), tomorrow, or another date
 // ---------------------------------------------------------------------------
@@ -560,12 +586,25 @@ export function ChooseTimeScreen() {
       live = false;
     };
   }, [client, homeId, trade]);
+  // Five open bookings is the limit: say so here, before the customer picks a time and checks out.
+  const [tooManyOpen, setTooManyOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    client
+      .listBookings()
+      .then((list) => live && setTooManyOpen(list.filter((b) => OPEN_LIMIT_STATUSES.includes(b.status)).length >= MAX_OPEN_BOOKINGS))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client]);
   const noArea = availability === 'no_service_area';
   const nowOff = availability != null && availability !== 'available';
   const canNow = draft.mode === 'quick' && !noArea;
 
   const slotDate = draft.slotStart ? toIstDateString(new Date(draft.slotStart)) : null;
-  const [choice, setChoice] = useState<TimingChoice | null>(() => (draft.when === 'now' && canNow ? 'now' : slotDate));
+  // Open on the first day with a free slot, so times show at once instead of an empty page.
+  const [choice, setChoice] = useState<TimingChoice | null>(() => (draft.when === 'now' && canNow ? 'now' : (slotDate ?? openDays[0]?.date ?? null)));
   // "Now" turned out to be impossible: drop it so a time slot is picked instead.
   useEffect(() => {
     if (nowOff && choice === 'now') setChoice(null);
@@ -579,6 +618,7 @@ export function ChooseTimeScreen() {
     if (c === 'now') setNow();
   };
   const weekdays = t('dates.weekdays').split(',');
+  const months = t('dates.months').split(',');
 
   // No address yet (customers add it when they first book): ask for it before showing times, since
   // times and the service area depend on it.
@@ -604,8 +644,17 @@ export function ChooseTimeScreen() {
   }
 
   return (
-    <Screen footer={<Button size="large" label={t('timing.cta')} disabled={!ready} onPress={() => router.push('/book/review')} />}>
+    <Screen footer={<Button size="large" label={t('timing.cta')} disabled={!ready || tooManyOpen} onPress={() => router.push('/book/review')} />}>
       <TopBar back />
+
+      {tooManyOpen ? (
+        <View style={[styles.note, { marginBottom: spacing.md, gap: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md }]}>
+          <TriangleAlert color={colors.danger} size={18} />
+          <AppText variant="caption" style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {t('book.errors.too_many_open')}
+          </AppText>
+        </View>
+      ) : null}
 
       {/* Where */}
       {home ? (
@@ -641,8 +690,13 @@ export function ChooseTimeScreen() {
             disabled={nowOff}
           />
         ) : null}
-        {openDays.map((d) => {
+        {openDays.map((d, i) => {
           const date = new Date(`${d.date}T00:00:00Z`);
+          const offset = getDaysFromToday(d.date);
+          const dayName = offset === 0 ? t('book.slot.today') : offset === 1 ? t('book.slot.tomorrow') : (weekdays[date.getUTCDay()] ?? '').slice(0, 3);
+          // The month shows on the first date and wherever a new month starts.
+          const prev = openDays[i - 1];
+          const newMonth = i === 0 || (prev && new Date(`${prev.date}T00:00:00Z`).getUTCMonth() !== date.getUTCMonth());
           return (
             <DateChip
               key={d.date}
@@ -651,10 +705,11 @@ export function ChooseTimeScreen() {
               accessibilityLabel={formatRelativeDay(d.date, t)}
               top={
                 <AppText variant="caption" tone="muted">
-                  {(weekdays[date.getUTCDay()] ?? '').slice(0, 3)}
+                  {dayName}
                 </AppText>
               }
               main={String(date.getUTCDate())}
+              sub={newMonth ? months[date.getUTCMonth()] : undefined}
             />
           );
         })}
@@ -746,6 +801,7 @@ function DateChip({
   main,
   badge,
   disabled,
+  sub,
 }: {
   selected: boolean;
   onPress: () => void;
@@ -754,6 +810,8 @@ function DateChip({
   main: string;
   badge?: string;
   disabled?: boolean;
+  /** Small line under the value (the month). */
+  sub?: string;
 }) {
   const { colors, spacing, radius } = useTheme();
   return (
@@ -787,6 +845,11 @@ function DateChip({
       <AppText variant="bodyStrong" tone={selected ? 'primary' : 'default'} style={{ fontSize: 17 }}>
         {main}
       </AppText>
+      {sub ? (
+        <AppText variant="label" tone="muted" style={{ fontSize: 11, lineHeight: 14 }}>
+          {sub}
+        </AppText>
+      ) : null}
     </Pressable>
   );
 }
@@ -973,7 +1036,7 @@ export function ReviewBookingScreen() {
           ) : (
             <View style={[styles.row, { gap: spacing.md, padding: spacing.lg }]} accessible accessibilityLabel={`${t('book.review.address')}: ${translateHomeLabel(home.label, t)}, ${home.addressLine}`}>
               <House color={colors.text} size={18} />
-              <AppText numberOfLines={2} style={{ flex: 1 }}>
+              <AppText style={{ flex: 1 }}>
                 <AppText variant="bodyStrong">{translateHomeLabel(home.label, t)}</AppText>
                 {` – ${home.addressLine}${home.landmark ? `, ${home.landmark}` : ''}, ${home.pincode}`}
               </AppText>
