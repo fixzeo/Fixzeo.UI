@@ -1,1 +1,1 @@
-export { ReviewBookingScreen as default } from '@fixzeo/app-shell';
+export { ReviewBookingScreen as default } from '@/Screens/BookingFlowScreens';

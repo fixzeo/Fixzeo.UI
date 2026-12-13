@@ -1,8 +1,8 @@
+import { type BookableTrade } from '@fixzeo/app-shell';
 import { ServiceArt } from '@fixzeo/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 
-import type { BookableTrade } from '../Booking/BookingDraft';
 import { useReduceMotion } from './useReduceMotion';
 
 const USE_NATIVE = Platform.OS !== 'web';
@@ -73,7 +73,7 @@ const PARTICLES: Record<BookableTrade, Particle[]> = {
 
 /** A value that runs 0 → 1 forever, starting after `delay` (still at 0 under reduce motion). */
 function useCycle(duration: number, delay: number, still: boolean, easing = Easing.linear) {
-  const value = useRef(new Animated.Value(0)).current;
+  const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (still) return;
     const loop = Animated.loop(
@@ -128,7 +128,7 @@ function ParticleView({ p, still }: { p: Particle; still: boolean }) {
  */
 export function TradeHeroArt({ trade }: { trade: BookableTrade }) {
   const still = useReduceMotion();
-  const float = useRef(new Animated.Value(0)).current;
+  const [float] = useState(() => new Animated.Value(0));
   const spin = useCycle(16000, 0, still);
   const pulse = useCycle(2400, 0, still, Easing.out(Easing.quad));
 

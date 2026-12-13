@@ -1,4 +1,18 @@
 import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
+import {
+  type BookableTrade,
+  formatRelativeDay,
+  formatSlotTime,
+  getBookingErrorMessageKey,
+  getDaysFromToday,
+  getLocalizedText,
+  isBookableTrade,
+  QuantityStepper,
+  TopBar,
+  TradeIcon,
+  translateHomeLabel,
+  useBookingDraft,
+} from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus } from '@fixzeo/shared';
 import { AppText, Button, NEUTRAL_ART_CARD, Screen, ServiceArt, TextField, useTheme, type ServiceArtKind } from '@fixzeo/ui';
@@ -9,14 +23,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { isBookableTrade, useBookingDraft, type BookableTrade } from '../Booking/BookingDraft';
-import { formatRelativeDay, formatSlotTime, getDaysFromToday, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
-import { QuantityStepper, TradeIcon } from '../Booking/BookingComponents';
 import { getServiceArt } from '../Booking/ServiceIcons';
 import { IconBadge, PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
-import { TopBar } from '../Components/TopBar';
 import { TradeHeroArt } from '../Components/TradeHeroArt';
-import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
 function LoadState({ loading, error, onRetry }: { loading: boolean; error: unknown; onRetry: () => void }) {
   const { t } = useTranslation();
@@ -604,17 +613,15 @@ export function ChooseTimeScreen() {
 
   const slotDate = draft.slotStart ? toIstDateString(new Date(draft.slotStart)) : null;
   // Open on the first day with a free slot, so times show at once instead of an empty page.
-  const [choice, setChoice] = useState<TimingChoice | null>(() => (draft.when === 'now' && canNow ? 'now' : (slotDate ?? openDays[0]?.date ?? null)));
-  // "Now" turned out to be impossible: drop it so a time slot is picked instead.
-  useEffect(() => {
-    if (nowOff && choice === 'now') setChoice(null);
-  }, [nowOff, choice]);
+  const [picked, setPicked] = useState<TimingChoice | null>(() => (draft.when === 'now' && canNow ? 'now' : (slotDate ?? openDays[0]?.date ?? null)));
+  // "Now" turned out to be impossible: show nothing picked so a time slot is chosen instead.
+  const choice = nowOff && picked === 'now' ? null : picked;
 
   const activeDay = choice && choice !== 'now' ? days.find((d) => d.date === choice) : undefined;
   const ready = !noArea && ((choice === 'now' && draft.when === 'now' && !nowOff) || (!!activeDay && activeDay.slots.some((s) => s.available && s.start === draft.slotStart)));
 
   const pick = (c: TimingChoice) => {
-    setChoice(c);
+    setPicked(c);
     if (c === 'now') setNow();
   };
   const weekdays = t('dates.weekdays').split(',');

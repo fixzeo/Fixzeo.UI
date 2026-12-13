@@ -1,1 +1,1 @@
-export { HomeScreen as default } from '@fixzeo/app-shell';
+export { CustomerHomeScreen as default } from '@/Screens/CustomerHomeScreen';

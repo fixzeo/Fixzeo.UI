@@ -1,4 +1,5 @@
 import { isBookingError, useBookingClient } from '@fixzeo/api-client';
+import { ChoiceChip, formatRelativeDay, getBookingErrorMessageKey } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { formatSlotHours, getBookableSlotDays } from '@fixzeo/shared';
 import { AppText, Button, useTheme } from '@fixzeo/ui';
@@ -6,10 +7,7 @@ import { SearchX } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { ChoiceChip } from '../Components/ChoiceChip';
 import { IconBadge, Panel } from '../Components/Surfaces';
-import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
-import { formatRelativeDay } from './BookingFormatters';
 
 /** Days offered when moving to a time slot. */
 const DAYS_SHOWN = 7;

@@ -1,1 +1,1 @@
-export { ServicesTabScreen as default } from '@fixzeo/app-shell';
+export { ServicesTabScreen as default } from '@/Screens/CustomerTabScreens';

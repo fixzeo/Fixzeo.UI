@@ -1,1 +1,1 @@
-export { QuickFixItemsScreen as default } from '@fixzeo/app-shell';
+export { QuickFixItemsScreen as default } from '@/Screens/BookingFlowScreens';

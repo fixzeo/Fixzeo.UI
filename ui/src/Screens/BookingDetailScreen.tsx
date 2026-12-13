@@ -1,4 +1,14 @@
 import { usePolling, useBookingClient, useBookingQuery, type Booking, type LiveStatus } from '@fixzeo/api-client';
+import {
+  BookingStatusChip,
+  formatSlotTime,
+  getBookingErrorMessageKey,
+  getLocalizedText,
+  SosButton,
+  TopBar,
+  TradeIcon,
+  translateHomeLabel,
+} from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, type CaseStatus } from '@fixzeo/shared';
 import { AppText, Button, Screen, useTheme } from '@fixzeo/ui';
@@ -7,16 +17,11 @@ import { CalendarDays, CircleCheck, ClipboardList, MapPin, Zap } from 'lucide-re
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { formatSlotTime, translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
 import { NoExpertCard } from '../Booking/NoExpertCard';
-import { BookingStatusChip, TradeIcon } from '../Booking/BookingComponents';
-import { SosButton } from '../Components/SosButton';
 import { IconBadge, Panel } from '../Components/Surfaces';
-import { TopBar } from '../Components/TopBar';
-import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
 
 const CANCELLABLE: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
 const FINISHED: CaseStatus[] = ['completed', 'closed', 'cancelled', 'lost'];

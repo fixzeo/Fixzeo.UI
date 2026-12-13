@@ -1,1 +1,1 @@
-export { BookingDetailScreen as default } from '@fixzeo/app-shell';
+export { BookingDetailScreen as default } from '@/Screens/BookingDetailScreen';

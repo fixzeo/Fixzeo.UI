@@ -1,4 +1,5 @@
 import { useAuth, type GeoPoint } from '@fixzeo/api-client';
+import { describePlace, getAuthErrorMessageKey, readDeviceLocation, TopBar, useBookingDraft } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { HOME_LABELS, buildAddressLine, validateNewHome, type HomeLabel, type NewHomeErrors } from '@fixzeo/shared';
 import { AppText, Button, Screen, SegmentedControl, TextField, useTheme } from '@fixzeo/ui';
@@ -7,13 +8,9 @@ import { useEffect, useRef, useState } from 'react';
 import { House, LocateFixed, MapPin } from 'lucide-react-native';
 import { ActivityIndicator, StyleSheet, View, type TextInputInstance } from 'react-native';
 
-import { getAuthErrorMessageKey } from '../Errors/ErrorMessageKeys';
-import { useBookingDraft } from '../Booking/BookingDraft';
-import { TopBar } from '../Components/TopBar';
 import { LiveMap } from '../Components/LiveMap';
 import { PageHeader, Panel } from '../Components/Surfaces';
 import { useCurrentPlace } from '../Location/CurrentPlace';
-import { describePlace, readDeviceLocation } from '../Location/DeviceLocation';
 
 const LABEL_KEYS = {
   Home: 'onboarding.address.labelHome',

@@ -1,1 +1,1 @@
-export { ChooseTimeScreen as default } from '@fixzeo/app-shell';
+export { ChooseTimeScreen as default } from '@/Screens/BookingFlowScreens';

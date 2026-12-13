@@ -1,4 +1,5 @@
 import type { CatalogService } from '@fixzeo/api-client';
+import { type BookableTrade, isBookableTrade } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { formatRupees, toIstDateString } from '@fixzeo/shared';
 import { AppText, DiagnoseArt, ServiceArt, useTheme, type ServiceArtKind } from '@fixzeo/ui';
@@ -15,7 +16,6 @@ import {
   type ScrollViewInstance,
 } from 'react-native';
 
-import { isBookableTrade, type BookableTrade } from '../Booking/BookingDraft';
 import { useReduceMotion } from './useReduceMotion';
 
 const AUTO_ADVANCE_MS = 4500;
@@ -75,7 +75,7 @@ export function HomeCarousel({
   const { t } = useTranslation();
   const { colors, spacing, radius } = useTheme();
   const scroller = useRef<ScrollViewInstance>(null);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  const [scrollX] = useState(() => new Animated.Value(0));
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);

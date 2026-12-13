@@ -1,1 +1,1 @@
-export { BookingsTabScreen as default } from '@fixzeo/app-shell';
+export { BookingsTabScreen as default } from '@/Screens/CustomerTabScreens';

@@ -1,3 +1,4 @@
+import { useBookingDraft } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { AppText, useTheme } from '@fixzeo/ui';
 import { useRouter } from 'expo-router';
@@ -5,8 +6,6 @@ import { Tabs, type BottomTabBarProps } from 'expo-router/tabs';
 import { ClipboardList, House, LayoutGrid, MessageSquareText, UserRound } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { useBookingDraft } from '../Booking/BookingDraft';
 
 const TAB_ICONS = { home: House, services: LayoutGrid, bookings: ClipboardList, account: UserRound } as const;
 type TabName = keyof typeof TAB_ICONS;

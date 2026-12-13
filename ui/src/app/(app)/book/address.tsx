@@ -1,1 +1,1 @@
-export { AddressScreen as default } from '@fixzeo/app-shell';
+export { AddressScreen as default } from '@/Screens/AddressScreen';

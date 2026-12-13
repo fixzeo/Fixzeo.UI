@@ -1,4 +1,5 @@
 import { estimateArrival, formatDistance, usePolling, useBookingClient, type LiveLocation } from '@fixzeo/api-client';
+import { getBookingErrorMessageKey, readDeviceLocation } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { AppText, Button, useTheme } from '@fixzeo/ui';
 import { Navigation } from 'lucide-react-native';
@@ -7,8 +8,6 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { LiveMap, type MapMarker } from '../Components/LiveMap';
 import { Panel } from '../Components/Surfaces';
-import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
-import { readDeviceLocation } from '../Location/DeviceLocation';
 
 type UpdatedKey = 'track.updatedNow' | 'track.updatedSeconds' | 'track.updatedMinutes';
 

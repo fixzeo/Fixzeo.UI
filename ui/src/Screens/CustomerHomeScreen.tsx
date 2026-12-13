@@ -1,4 +1,14 @@
 import { useAuth, useBookingClient, useBookingQuery, usePolling, type Booking, type LiveStatus } from '@fixzeo/api-client';
+import {
+  BookingCard,
+  getLocalizedText,
+  isBookableTrade,
+  JobTicket,
+  TicketStatus,
+  TradeIcon,
+  translateHomeLabel,
+  useBookingDraft,
+} from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees } from '@fixzeo/shared';
 import { AppText, DiagnoseArt, NEUTRAL_ART_CARD, ServiceArt, useTheme, type ServiceArtKind } from '@fixzeo/ui';
@@ -9,13 +19,9 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { isBookableTrade, useBookingDraft } from '../Booking/BookingDraft';
-import { translateHomeLabel, getLocalizedText } from '../Booking/BookingFormatters';
-import { BookingCard, TradeIcon } from '../Booking/BookingComponents';
 import { POPULAR_SERVICE_CODES, RECOMMENDED_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
 import { getServicePhoto } from '../Booking/ServicePhotos';
 import { HomeCarousel } from '../Components/HomeCarousel';
-import { JobTicket, TicketStatus } from '../Components/JobTicket';
 import { useCurrentPlace } from '../Location/CurrentPlace';
 
 const LIVE: Booking['status'][] = ['new', 'scheduled', 'in_progress'];

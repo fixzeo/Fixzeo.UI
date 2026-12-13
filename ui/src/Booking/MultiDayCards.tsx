@@ -1,4 +1,5 @@
 import { useBookingClient, type LiveStatus } from '@fixzeo/api-client';
+import { formatSlotTime, getBookingErrorMessageKey } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { AppText, Button, useTheme } from '@fixzeo/ui';
 import { CalendarClock, TriangleAlert } from 'lucide-react-native';
@@ -6,8 +7,6 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { IconBadge, Panel } from '../Components/Surfaces';
-import { getBookingErrorMessageKey } from '../Errors/ErrorMessageKeys';
-import { formatSlotTime } from './BookingFormatters';
 
 /** The expert asks for another day: what is done, what is left, when they would come back. */
 export function ExtensionRequestCard({ live, onAnswered }: { live: LiveStatus; onAnswered: (approved: boolean) => void }) {

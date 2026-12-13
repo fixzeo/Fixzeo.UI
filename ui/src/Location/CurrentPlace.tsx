@@ -1,4 +1,5 @@
 import type { GeoPoint } from '@fixzeo/api-client';
+import { describePlace, type PlaceGuess, readDeviceLocation, useBookingDraft } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { AppText, useTheme } from '@fixzeo/ui';
 import * as Location from 'expo-location';
@@ -7,9 +8,6 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import { Linking, Platform, StyleSheet } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { useBookingDraft } from '../Booking/BookingDraft';
-import { describePlace, readDeviceLocation, type PlaceGuess } from './DeviceLocation';
 
 export type CurrentPlace =
   | { state: 'idle' }
@@ -37,7 +35,6 @@ export function CurrentPlaceGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!needed) return;
     let cancelled = false;
-    setCurrent({ state: 'locating' });
     readDeviceLocation().then(async (found) => {
       if (cancelled) return;
       if (!found.ok) {
@@ -64,6 +61,7 @@ export function CurrentPlaceGate({ children }: { children: ReactNode }) {
           return;
         }
       }
+      setCurrent({ state: 'locating' });
       setAttempt((n) => n + 1);
     })();
   }, []);

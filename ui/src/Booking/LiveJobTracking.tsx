@@ -1,4 +1,5 @@
 import type { JobStatus, LiveStatus } from '@fixzeo/api-client';
+import { JobTicket, TicketStatus } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { AppText, ExpertAvatar, useTheme } from '@fixzeo/ui';
 import { BadgeCheck, Check, PartyPopper, Search } from 'lucide-react-native';
@@ -14,8 +15,6 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-
-import { JobTicket, TicketStatus } from '../Components/JobTicket';
 
 const STEPS = ['accepted', 'en_route', 'arrived', 'started', 'work_done'] as const;
 const ORDER: JobStatus[] = ['requested', 'matched', 'accepted', 'en_route', 'arrived', 'started', 'work_done', 'paid', 'closed'];

@@ -1,1 +1,1 @@
-export { CustomerTabs as default } from '@fixzeo/app-shell';
+export { CustomerTabs as default } from '@/Navigation/CustomerTabs';

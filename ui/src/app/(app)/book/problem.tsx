@@ -1,1 +1,1 @@
-export { DescribeProblemScreen as default } from '@fixzeo/app-shell';
+export { DescribeProblemScreen as default } from '@/Screens/BookingFlowScreens';
