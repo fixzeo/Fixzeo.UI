@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from 'react-native';
 
-/** Illustrated pictures for service cards, by service code. Services without one show their drawn icon. */
+/** Real photos of an expert at work, by service code. The Recommended row only lists services that have one. */
 const SERVICE_PHOTOS: Record<string, ImageSourcePropType> = {
   el_ceiling_fan_install: require('../assets/services/el_ceiling_fan_install.jpg'),
   el_light_not_working: require('../assets/services/el_light_not_working.jpg'),
@@ -15,3 +15,6 @@ const SERVICE_PHOTOS: Record<string, ImageSourcePropType> = {
 export function getServicePhoto(code: string): ImageSourcePropType | null {
   return SERVICE_PHOTOS[code.replace(/^dev-/, '')] ?? null;
 }
+
+/** The three photos fanned out on the Welcome screen: left, centre, right. */
+export const WELCOME_PHOTOS: ImageSourcePropType[] = [SERVICE_PHOTOS.pl_tap_install!, SERVICE_PHOTOS.el_ceiling_fan_install!, SERVICE_PHOTOS.el_tv_mount!];

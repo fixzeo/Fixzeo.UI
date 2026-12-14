@@ -56,9 +56,12 @@ export function BookingDetailScreen() {
   const b = booking.data;
 
   // Live job state (who is coming, start code, progress), refreshed every 3 seconds.
-  const [live, setLive] = useState<LiveStatus | null>(null);
+  const [lastLive, setLive] = useState<LiveStatus | null>(null);
   const tracking = !!b && !FINISHED.includes(b.status);
   usePolling(async () => setLive(await client.liveStatus(id)), 3000, tracking);
+  // Polling stops once the booking is finished. A completed job keeps its last live view (work done, SOS
+  // window); a cancelled or lost one must not keep showing the expert and the start code.
+  const live = b?.status === 'cancelled' || b?.status === 'lost' ? null : lastLive;
   const liveStep = live?.status;
   const reloadBooking = booking.reload;
   useEffect(() => {
@@ -103,21 +106,21 @@ export function BookingDetailScreen() {
                     <Button variant="secondary" label={t('bookings.cancelNo')} onPress={() => setAskCancel(false)} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Button label={t('bookings.cancelYes')} loading={cancelling} onPress={cancel} />
+                    <Button variant="danger" label={t('bookings.cancelYes')} loading={cancelling} onPress={cancel} />
                   </View>
                 </View>
               </>
             ) : (
               <>
                 {canCancel ? <Button variant="ghost" label={t('bookings.cancel')} onPress={() => setAskCancel(true)} /> : null}
-                {confirmed ? <Button label={t('bookings.backHome')} onPress={() => router.dismissTo('/home')} /> : null}
+                {confirmed ? <Button variant="warm" label={t('bookings.backHome')} onPress={() => router.dismissTo('/home')} /> : null}
               </>
             )}
           </View>
         ) : undefined
       }
     >
-      <TopBar back />
+      <TopBar back fallback="/bookings" />
 
       {booking.loading && !b ? <ActivityIndicator color={colors.primary} style={{ marginTop: spacing['2xl'] }} /> : null}
       {booking.error && !b ? (
@@ -304,7 +307,7 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
   const declined = !waiting && booking.status === 'closed';
 
   return (
-    <Panel style={{ borderWidth: waiting ? 2 : 1, borderColor: waiting ? colors.primary : colors.border }}>
+    <Panel selected={waiting}>
       <View style={[styles.row, { gap: spacing.md, marginBottom: spacing.md }]}>
         <IconBadge icon={<ClipboardList color={colors.primary} size={18} />} size={36} />
         <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
@@ -357,7 +360,7 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
                   <Button variant="secondary" label={t('bookings.quote.keep')} onPress={() => setAskDecline(false)} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Button label={t('bookings.quote.declineYes')} loading={busy === 'decline'} disabled={!!busy} onPress={() => respond(false)} />
+                  <Button variant="danger" label={t('bookings.quote.declineYes')} loading={busy === 'decline'} disabled={!!busy} onPress={() => respond(false)} />
                 </View>
               </View>
             </>

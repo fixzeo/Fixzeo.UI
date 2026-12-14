@@ -12,6 +12,7 @@ import {
   TradeIcon,
   translateHomeLabel,
   useBookingDraft,
+  useTradeTint,
 } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus } from '@fixzeo/shared';
@@ -114,7 +115,7 @@ export function QuickFixItemsScreen() {
                 </AppText>
               </View>
               <View style={{ flex: 1.4 }}>
-                <Button label={t('book.services.cta')} disabled={!meetsMinimum} onPress={() => router.push('/book/slot')} />
+                <Button variant="warm" label={t('book.services.cta')} disabled={!meetsMinimum} onPress={() => router.push('/book/slot')} />
               </View>
             </View>
           </View>
@@ -124,9 +125,18 @@ export function QuickFixItemsScreen() {
       <View>
         <LoadState loading={loading} error={error} onRetry={reload} />
         {!loading && !error && services.length === 0 ? (
-          <AppText tone="muted" style={{ marginTop: spacing.xl }}>
-            {t('book.services.empty')}
-          </AppText>
+          <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
+            <AppText tone="muted">{t('book.services.empty')}</AppText>
+            {/* Nothing to pick: offer the way forward instead of a dead end. */}
+            <Button
+              variant="secondary"
+              label={t('home.problemCta')}
+              onPress={() => {
+                startProblem(validTrade);
+                router.push('/book/problem');
+              }}
+            />
+          </View>
         ) : null}
       </View>
 
@@ -186,9 +196,9 @@ export function QuickFixItemsScreen() {
                   {
                     gap: spacing.md,
                     padding: spacing.md,
-                    borderRadius: radius.lg,
-                    borderWidth: quantity > 0 ? 1.5 : 1,
-                    borderColor: quantity > 0 ? colors.primary : colors.border,
+                    borderRadius: radius.xl,
+                    borderWidth: quantity > 0 ? 1.5 : 0,
+                    borderColor: colors.primary,
                     backgroundColor: quantity > 0 ? colors.accentSoft : colors.surface,
                     boxShadow: shadows.card,
                     alignItems: 'flex-start',
@@ -204,8 +214,15 @@ export function QuickFixItemsScreen() {
                     <AppText variant="caption" tone="muted">
                       {getLocalizedText(s.unit, language)}
                     </AppText>
-                  ) : null}
-                  <AppText variant="number" style={{ fontSize: 16, lineHeight: 22, marginTop: spacing.xs }}>
+                  ) : (
+                    <View style={[styles.row, { gap: 4 }]}>
+                      <Check color={colors.success} size={14} />
+                      <AppText variant="label" tone="success">
+                        {t('book.services.fixedPrice')}
+                      </AppText>
+                    </View>
+                  )}
+                  <AppText variant="number" style={{ fontSize: 18, lineHeight: 24, marginTop: spacing.xs }}>
                     {formatRupees(s.pricePaise)}
                   </AppText>
                 </View>
@@ -220,7 +237,7 @@ export function QuickFixItemsScreen() {
 
       {showInspection ? (
         <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
-          <View style={[styles.row, { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.ink, alignItems: 'flex-start' }]}>
+          <View style={[styles.row, { gap: spacing.md, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.ink, alignItems: 'flex-start' }]}>
             <View style={[styles.square, { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.overlay }]}>
               <Stethoscope color={colors.onInk} size={20} />
             </View>
@@ -235,7 +252,7 @@ export function QuickFixItemsScreen() {
               </AppText>
             </View>
           </View>
-          <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: shadows.card }}>
+          <View style={{ borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: shadows.card }}>
             {afterInspection.map((s, i) => {
               const name = getLocalizedText(s.name, language);
               const price = formatRupees(s.pricePaise);
@@ -289,7 +306,7 @@ export function QuickFixItemsScreen() {
           onPress={() => bookInspection()}
           style={({ pressed }) => [
             styles.row,
-            { gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.md, backgroundColor: pressed ? colors.primarySoft : colors.accentSoft },
+            { gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: pressed ? colors.primarySoft : colors.accentSoft },
           ]}
         >
           <View style={[styles.square, { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.surface }]}>
@@ -328,48 +345,51 @@ function groupByCategory(services: CatalogService[]) {
 }
 
 /**
- * The trade's banner: a full-width deep navy block from the very top of the screen (under the
- * status bar) with the back arrow, the trade name and price promise, and the trade's animated picture.
+ * The trade's banner: a full-width block in the trade's own light tint from the very top of the
+ * screen (under the status bar) with the back arrow, the trade name and price promise, and the
+ * trade's animated picture. The tint is light in both themes, so its text is always dark navy.
  */
 function TradeHero({ trade, fromPrice }: { trade: BookableTrade; fromPrice: string | null }) {
   const { t } = useTranslation();
-  const { colors, spacing, radius, isDark } = useTheme();
+  const { colors, spacing, radius, typography, isDark } = useTheme();
+  const tint = useTradeTint(trade);
+  const ink = colors.night;
 
-  // White status bar text on the coloured block while this screen is in front.
+  // Dark status bar text on the light block while this screen is in front.
   useFocusEffect(
     useCallback(() => {
-      setStatusBarStyle('light');
+      setStatusBarStyle('dark');
       return () => setStatusBarStyle(isDark ? 'light' : 'dark');
     }, [isDark]),
   );
 
   return (
-    <View style={[styles.hero, { backgroundColor: colors.ink, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl }]}>
+    <View style={[styles.hero, { backgroundColor: tint.bg, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl }]}>
       {/* Decorative shapes */}
-      <View style={[styles.blob, { width: 220, height: 220, right: -70, top: -50, backgroundColor: colors.primary }]} />
-      <View style={[styles.blob, { width: 110, height: 110, left: -40, bottom: -50, backgroundColor: colors.primary }]} />
+      <View style={[styles.blob, styles.blobSoft, { width: 220, height: 220, right: -70, top: -50, backgroundColor: tint.fg }]} />
+      <View style={[styles.blob, styles.blobSoft, { width: 110, height: 110, left: -40, bottom: -50, backgroundColor: tint.fg }]} />
       <View style={[styles.dots, { right: spacing.lg, bottom: 8 }]}>
         {Array.from({ length: 12 }).map((_, i) => (
-          <View key={i} style={[styles.dot, { backgroundColor: colors.onInkMuted }]} />
+          <View key={i} style={[styles.dot, { backgroundColor: tint.fg }]} />
         ))}
       </View>
 
       <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xl }}>
-        <TopBar back color={colors.onInk} />
+        <TopBar back color={ink} />
         <View style={[styles.row, { gap: spacing.sm }]}>
           <View style={{ flex: 1, gap: spacing.sm }}>
             {fromPrice ? (
-              <View style={[styles.heroPill, { borderRadius: radius.pill, backgroundColor: colors.overlay }]}>
-                <Sparkles color={colors.onInk} size={12} />
-                <AppText variant="label" style={{ color: colors.onInk, fontSize: 11, lineHeight: 14 }}>
+              <View style={[styles.heroPill, { borderRadius: radius.pill, backgroundColor: colors.onInk }]}>
+                <Sparkles color={tint.fg} size={12} />
+                <AppText variant="label" style={{ color: tint.fg, fontSize: 11, lineHeight: 14 }}>
                   {t('home.fromPrice', { price: fromPrice })}
                 </AppText>
               </View>
             ) : null}
-            <AppText variant="title" accessibilityRole="header" style={{ color: colors.onInk }}>
+            <AppText variant="title" accessibilityRole="header" style={{ color: ink, fontSize: 30, lineHeight: 36 }}>
               {t(`trades.${trade}`)}
             </AppText>
-            <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+            <AppText variant="caption" style={{ color: ink, fontFamily: typography.label.fontFamily }}>
               {t('book.services.subtitle')}
             </AppText>
           </View>
@@ -380,12 +400,12 @@ function TradeHero({ trade, fromPrice }: { trade: BookableTrade; fromPrice: stri
   );
 }
 
-/** Square service picture on a neutral grey card. */
+/** Square service picture: its drawing on a neutral grey card, like every service card in the app. */
 function TintTile({ kind }: { kind: ServiceArtKind }) {
   const { radius } = useTheme();
   return (
-    <View style={[styles.square, { width: 72, height: 72, borderRadius: radius.lg, backgroundColor: NEUTRAL_ART_CARD.bg, borderWidth: 1, borderColor: NEUTRAL_ART_CARD.border }]}>
-      <ServiceArt kind={kind} size={68} neutral />
+    <View style={[styles.square, { width: 80, height: 80, borderRadius: radius.lg, backgroundColor: NEUTRAL_ART_CARD.bg }]}>
+      <ServiceArt kind={kind} size={72} neutral />
     </View>
   );
 }
@@ -433,7 +453,7 @@ export function DescribeProblemScreen() {
               {footerHint}
             </AppText>
           ) : null}
-          <Button size="large" label={t('book.problem.cta')} disabled={!ready} onPress={() => router.push('/book/slot')} />
+          <Button variant="warm" size="large" label={t('book.problem.cta')} disabled={!ready} onPress={() => router.push('/book/slot')} />
         </View>
       }
     >
@@ -454,7 +474,7 @@ export function DescribeProblemScreen() {
               style={styles.tradeChoice}
             >
               <View style={[styles.rowBetween, { alignItems: 'flex-start' }]}>
-                <TradeIcon trade={trade} size={40} filled={selected} />
+                <TradeIcon trade={trade} size={48} round navy />
                 {selected ? (
                   <View style={[styles.checkDot, { backgroundColor: colors.primary }]}>
                     <Check color={colors.onPrimary} size={14} strokeWidth={3} />
@@ -631,7 +651,7 @@ export function ChooseTimeScreen() {
   // times and the service area depend on it.
   if (!home) {
     return (
-      <Screen footer={loading ? undefined : <Button size="large" label={t('book.address.cta')} onPress={() => router.push('/book/address')} />}>
+      <Screen footer={loading ? undefined : <Button variant="warm" size="large" label={t('book.address.cta')} onPress={() => router.push('/book/address')} />}>
         <TopBar back />
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
@@ -651,7 +671,7 @@ export function ChooseTimeScreen() {
   }
 
   return (
-    <Screen footer={<Button size="large" label={t('timing.cta')} disabled={!ready || tooManyOpen} onPress={() => router.push('/book/review')} />}>
+    <Screen footer={<Button variant="warm" size="large" label={t('timing.cta')} disabled={!ready || tooManyOpen} onPress={() => router.push('/book/review')} />}>
       <TopBar back />
 
       {tooManyOpen ? (
@@ -869,7 +889,7 @@ export function ReviewBookingScreen() {
   const client = useBookingClient();
   const { t } = useTranslation();
   const { language } = useLanguage();
-  const { spacing, colors, radius } = useTheme();
+  const { spacing, colors, radius, shadows } = useTheme();
   const { draft, homes, home, setHome, lines, diagnosisService, total, reset } = useBookingDraft();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -925,6 +945,7 @@ export function ReviewBookingScreen() {
             </AppText>
           ) : null}
           <Button
+            variant="warm"
             size="large"
             label={total != null ? t('book.review.ctaWithPrice', { total: formatRupees(total) }) : t('book.review.cta')}
             loading={saving}
@@ -940,7 +961,7 @@ export function ReviewBookingScreen() {
 
       <View style={{ gap: spacing.md }}>
         {/* Your order */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.lg }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg, boxShadow: shadows.card }]}>
           <View style={[styles.row, { gap: spacing.md, marginBottom: spacing.lg }]}>
             <TradeIcon trade={trade} size={40} />
             <AppText variant="heading">{t(`trades.${trade}`)}</AppText>
@@ -1000,7 +1021,7 @@ export function ReviewBookingScreen() {
         </View>
 
         {/* Where and when */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderRadius: radius.xl, boxShadow: shadows.card }]}>
           {homes.length > 1 ? (
             <View style={{ padding: spacing.lg, gap: spacing.sm }}>
               <AppText variant="label" tone="muted">
@@ -1074,21 +1095,21 @@ export function ReviewBookingScreen() {
 function SmallTintTile({ trade, code }: { trade: BookableTrade; code: string }) {
   const { radius } = useTheme();
   return (
-    <View style={[styles.square, { width: 48, height: 48, borderRadius: radius.md, backgroundColor: NEUTRAL_ART_CARD.bg, borderWidth: 1, borderColor: NEUTRAL_ART_CARD.border }]}>
+    <View style={[styles.square, { width: 48, height: 48, borderRadius: radius.md, backgroundColor: NEUTRAL_ART_CARD.bg }]}>
       <ServiceArt kind={getServiceArt(code, trade)} size={44} neutral />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, overflow: 'hidden' },
+  card: { overflow: 'hidden' },
   hero: { overflow: 'hidden' },
   blob: { position: 'absolute', borderRadius: 999, opacity: 0.55 },
+  blobSoft: { opacity: 0.08 },
   dots: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', width: 44, gap: 6, opacity: 0.35 },
   dot: { width: 4, height: 4, borderRadius: 2 },
   heroPill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3 },
   square: { alignItems: 'center', justifyContent: 'center' },
-  countBubble: { minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   track: { height: 6, borderRadius: 3 },
   tradeChoice: { flexBasis: '47%', flexGrow: 1, minHeight: 112 },
   checkDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
@@ -1097,7 +1118,7 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   slot: { flexBasis: '30%', flexGrow: 1, minHeight: 48, justifyContent: 'center' },
   dateChip: { minWidth: 60, minHeight: 64, alignItems: 'center', justifyContent: 'center' },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1 },
+  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1 },
   chipBadge: { position: 'absolute', top: -8, paddingHorizontal: 5 },
   note: { flexDirection: 'row', alignItems: 'flex-start' },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

@@ -1,7 +1,6 @@
 import type { JobStatus, LiveStatus } from '@fixzeo/api-client';
-import { JobTicket, TicketStatus } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { AppText, ExpertAvatar, useTheme } from '@fixzeo/ui';
+import { AppText, ExpertAvatar, StatusPill, useTheme } from '@fixzeo/ui';
 import { BadgeCheck, Check, PartyPopper, Search } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
@@ -10,6 +9,7 @@ import Animated, {
   FadeIn,
   ZoomIn,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
   withRepeat,
@@ -26,9 +26,15 @@ function reached(status: JobStatus, step: (typeof STEPS)[number]) {
 /** One expanding ring of the radar. */
 function Ring({ delay, size, color }: { delay: number; size: number; color: string }) {
   const p = useSharedValue(0);
+  // With "reduce motion" on, the rings stay still (one soft ring) instead of pulsing forever.
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
+    if (reduceMotion) {
+      p.value = 0.5;
+      return;
+    }
     p.value = withDelay(delay, withRepeat(withTiming(1, { duration: 2400, easing: Easing.out(Easing.quad) }), -1, false));
-  }, [delay, p]);
+  }, [delay, p, reduceMotion]);
   const style = useAnimatedStyle(() => ({ opacity: 0.55 * (1 - p.value), transform: [{ scale: 0.25 + p.value * 0.75 }] }));
   return (
     <Animated.View
@@ -75,7 +81,7 @@ export function ExpertSearchRadar({ live }: { live: LiveStatus }) {
   );
 }
 
-/** Assigned expert and start code on the ink job ticket, then the job's progress. */
+/** Assigned expert and start code on a navy card, then the job's progress. */
 export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
   const { t } = useTranslation();
   const { language } = useLanguage();
@@ -86,7 +92,7 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
   return (
     <Animated.View entering={FadeIn} style={{ gap: spacing.lg }}>
       {done ? (
-        <View style={[styles.row, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.lg, padding: spacing.lg }]}>
+        <View style={[styles.row, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.xl, padding: spacing.lg }]}>
           <PartyPopper color={colors.success} size={32} />
           <View style={{ flex: 1 }}>
             <AppText variant="heading" style={{ color: colors.success }}>
@@ -98,8 +104,8 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
       ) : null}
 
       {live.pro ? (
-        <JobTicket>
-          <TicketStatus>{t(`live.steps.${current}`)}</TicketStatus>
+        <View style={{ backgroundColor: colors.ink, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md }}>
+          <StatusPill tone={done ? 'success' : 'info'} label={t(`live.steps.${current}`)} />
           <View style={[styles.row, { gap: spacing.md }]}>
             {live.pro.photoUrl ? (
               <Image
@@ -178,7 +184,7 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
 
           {live.startCode ? (
             <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
-              <View style={[styles.row, { gap: spacing.sm }]} accessibilityLabel={`${t('live.code')} ${live.startCode.split('').join(' ')}`}>
+              <View accessible style={[styles.row, { gap: spacing.sm }]} accessibilityLabel={`${t('live.code')} ${live.startCode.split('').join(' ')}`}>
                 {live.startCode.split('').map((d, i) => (
                   <View key={i} style={[styles.digit, { backgroundColor: colors.onInk, borderRadius: radius.md }]}>
                     <AppText variant="display" style={{ color: colors.ink, fontVariant: ['tabular-nums'] }}>
@@ -192,7 +198,7 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
               </AppText>
             </View>
           ) : null}
-        </JobTicket>
+        </View>
       ) : null}
 
       <View>
@@ -246,7 +252,7 @@ const styles = StyleSheet.create({
   photo: { width: 56, height: 56, borderRadius: 28, borderWidth: 2 },
   partnerPhoto: { width: 44, height: 44, borderRadius: 22, borderWidth: 2 },
   verified: { gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2 },
-  digit: { width: 52, height: 60, alignItems: 'center', justifyContent: 'center' },
+  digit: { minWidth: 52, minHeight: 60, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   innerDot: { width: 8, height: 8, borderRadius: 4 },
   stepDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   stepLine: { width: 2, flex: 1, minHeight: 18 },

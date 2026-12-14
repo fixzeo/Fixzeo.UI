@@ -3,8 +3,6 @@ import {
   BookingCard,
   getLocalizedText,
   isBookableTrade,
-  JobTicket,
-  TicketStatus,
   TradeIcon,
   translateHomeLabel,
   useBookingDraft,
@@ -27,16 +25,16 @@ import { useCurrentPlace } from '../Location/CurrentPlace';
 const LIVE: Booking['status'][] = ['new', 'scheduled', 'in_progress'];
 
 /**
- * Customer Home: one coloured top block (address, search and the swiping highlights, whose colour
- * follows the slide), the live job card when a job is running, then white sections: trades as
- * category tiles, popular services, "not sure" and recent bookings.
+ * Customer Home: one coloured top block (address, headline, search, the three promises and the
+ * swiping highlights, whose colour follows the slide), a white live job card when a job is running,
+ * then white sections: trades as tinted tiles, photo cards, popular services, "not sure" and recent bookings.
  */
 export function CustomerHomeScreen() {
   const router = useRouter();
   const { account } = useAuth();
   const { t } = useTranslation();
   const { language } = useLanguage();
-  const { colors, spacing, radius, isDark } = useTheme();
+  const { colors, spacing, radius, shadows, isDark } = useTheme();
   const { home, catalog, mostBookedIds, trades, startQuickFix, startProblem, startWithService } = useBookingDraft();
   const bookings = useBookingQuery((c) => c.listBookings(), []);
 
@@ -71,7 +69,9 @@ export function CustomerHomeScreen() {
   // Only fixed-price services: inspection visits are booked through "Not sure what is wrong?".
   const ranked = mostBookedIds
     .map((id) => catalog.find((s) => s.id === id))
-    .filter((s): s is NonNullable<typeof s> => !!s && s.jobType === 'quick_fix' && isBookableTrade(s.trade));
+    .filter((s): s is NonNullable<typeof s> => !!s && s.jobType === 'quick_fix' && isBookableTrade(s.trade))
+    // The row shows real photos, so it lists only services that have one (no mix of photos and drawings).
+    .filter((s) => getServicePhoto(s.code) != null);
   const showRanked = ranked.length >= 4;
   const mostBooked = showRanked ? ranked : byCode(RECOMMENDED_SERVICE_CODES);
   const openService = (s: (typeof catalog)[number]) => {
@@ -83,7 +83,7 @@ export function CustomerHomeScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl, gap: spacing.sm }} showsVerticalScrollIndicator={false}>
-        {/* ---------------- Coloured top block: address, search and swiping highlights share one background ---------------- */}
+        {/* ---------------- Coloured top block: address, search, promises and the swiping highlights share one background ---------------- */}
         <HomeCarousel
           header={
             <SafeAreaView
@@ -112,7 +112,8 @@ export function CustomerHomeScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('tabs.account')}
-                  onPress={() => (locationOff ? retryPlace() : router.navigate('/account'))}
+                  hitSlop={4}
+                  onPress={() => router.navigate('/account')}
                   style={({ pressed }) => [styles.avatar, { backgroundColor: pressed ? colors.primarySoft : colors.surface }]}
                 >
                   <AppText variant="heading" tone="primary">
@@ -160,9 +161,9 @@ export function CustomerHomeScreen() {
           }}
         />
 
-        {/* ---------------- Live job ---------------- */}
+        {/* ---------------- Live job: right under the coloured block, so the highlights stay visible ---------------- */}
         {liveJobs.length > 0 ? (
-          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md }}>
+          <View style={{ paddingHorizontal: spacing.lg, gap: spacing.md, marginTop: spacing.md }}>
             {liveJobs.map((live) => (
               <LiveTicket
                 key={live.id}
@@ -213,8 +214,8 @@ export function CustomerHomeScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              style={{ marginHorizontal: -spacing.lg }}
-              contentContainerStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
+              style={{ marginHorizontal: -spacing.lg, marginVertical: -spacing.sm }}
+              contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.md }}
             >
               {mostBooked.map((s) => {
                 const name = getLocalizedText(s.name, language);
@@ -225,24 +226,29 @@ export function CustomerHomeScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`${name}, ${formatRupees(s.pricePaise)}`}
                     onPress={() => openService(s)}
-                    style={({ pressed }) => [styles.bookedCard, { gap: spacing.xs, opacity: pressed ? 0.6 : 1 }]}
+                    style={({ pressed }) => [
+                      styles.bookedCard,
+                      { borderRadius: radius.xl, backgroundColor: colors.surface, boxShadow: shadows.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
+                    ]}
                   >
-                    <View
-                      style={[
-                        styles.bookedArt,
-                        { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderRadius: radius.lg },
-                      ]}
-                    >
-                      {photo ? (
-                        <Image source={photo} resizeMode="cover" style={styles.bookedPhoto} accessibilityIgnoresInvertColors />
-                      ) : (
-                        <ServiceArt kind={getServiceArt(s.code, s.trade)} size={72} neutral />
-                      )}
+                    <View style={{ borderRadius: radius.xl, overflow: 'hidden' }}>
+                      <View style={[styles.bookedArt, { backgroundColor: NEUTRAL_ART_CARD.bg }]}>
+                        {photo ? <Image source={photo} resizeMode="cover" style={styles.bookedPhoto} accessibilityIgnoresInvertColors /> : null}
+                        <View style={[styles.priceTag, { borderRadius: radius.sm, backgroundColor: colors.overlay }]}>
+                          <AppText variant="label" style={{ color: colors.onInk }}>
+                            {formatRupees(s.pricePaise)}
+                          </AppText>
+                        </View>
+                      </View>
+                      <View style={{ padding: spacing.md, gap: 2 }}>
+                        <AppText variant="bodyStrong" numberOfLines={2} style={{ minHeight: 46 }}>
+                          {name}
+                        </AppText>
+                        <AppText variant="caption" tone="faint" numberOfLines={1}>
+                          {t('book.services.fixedPrice')} · {t(`trades.${s.trade}`)}
+                        </AppText>
+                      </View>
                     </View>
-                    <AppText variant="label" numberOfLines={2} style={{ minHeight: 34 }}>
-                      {name}
-                    </AppText>
-                    <AppText variant="bodyStrong">{formatRupees(s.pricePaise)}</AppText>
                   </Pressable>
                 );
               })}
@@ -255,7 +261,7 @@ export function CustomerHomeScreen() {
           <Section
             title={t('home.popular')}
             right={
-              <Pressable accessibilityRole="link" onPress={() => router.navigate('/services')} hitSlop={12}>
+              <Pressable accessibilityRole="link" onPress={() => router.navigate('/services')} hitSlop={14}>
                 <AppText variant="label" tone="primary" style={{ textDecorationLine: 'underline' }}>
                   {t('home.more')}
                 </AppText>
@@ -298,7 +304,7 @@ export function CustomerHomeScreen() {
               {
                 gap: spacing.md,
                 padding: spacing.lg,
-                borderRadius: radius.lg,
+                borderRadius: radius.xl,
                 backgroundColor: pressed ? colors.primarySoft : colors.accentSoft,
               },
             ]}
@@ -324,7 +330,7 @@ export function CustomerHomeScreen() {
           <Section
             title={t('home.yourBookings')}
             right={
-              <Pressable accessibilityRole="link" onPress={() => router.navigate('/bookings')} hitSlop={12}>
+              <Pressable accessibilityRole="link" onPress={() => router.navigate('/bookings')} hitSlop={14}>
                 <AppText variant="label" tone="primary" style={{ textDecorationLine: 'underline' }}>
                   {t('home.seeAll')}
                 </AppText>
@@ -382,7 +388,7 @@ function ServiceTile({ kind }: { kind: ServiceArtKind }) {
     <View
       style={[
         styles.box,
-        { backgroundColor: NEUTRAL_ART_CARD.bg, borderColor: NEUTRAL_ART_CARD.border, borderWidth: 1, borderRadius: radius.lg },
+        { backgroundColor: NEUTRAL_ART_CARD.bg, borderRadius: radius.lg },
       ]}
     >
       <ServiceArt kind={kind} size={56} neutral />
@@ -390,11 +396,12 @@ function ServiceTile({ kind }: { kind: ServiceArtKind }) {
   );
 }
 
-/** The live "now" job as the forest card, refreshed every few seconds. */
+/** The live "now" job as a white floating card with a green "live" dot, refreshed every few seconds. */
 function LiveTicket({ booking, onPress }: { booking: Booking; onPress: () => void }) {
   const client = useBookingClient();
   const { t } = useTranslation();
-  const { colors, spacing, radius } = useTheme();
+  const { language } = useLanguage();
+  const { colors, spacing, radius, shadows } = useTheme();
   const [live, setLive] = useState<LiveStatus | null>(null);
   usePolling(async () => setLive(await client.liveStatus(booking.id)), 5000, true);
 
@@ -409,24 +416,43 @@ function LiveTicket({ booking, onPress }: { booking: Booking; onPress: () => voi
           : live.status === 'arrived'
             ? t('home.liveArrived', { name })
             : t('home.liveWorking');
+  // The booked service is the title (like "Tap leaking"); a booking without one shows the status there.
+  const first = booking.items[0];
+  const title = first ? getLocalizedText(first.name, language) : text;
 
   return (
-    <JobTicket onPress={onPress} accessibilityLabel={text}>
-      <View style={[styles.row, { justifyContent: 'space-between' }]}>
-        <TicketStatus>{t(`trades.${booking.trade}`)}</TicketStatus>
-        <ChevronRight color={colors.onInkMuted} size={20} />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={first ? `${title}, ${text}` : text}
+      onPress={onPress}
+      style={({ pressed }) => [
+        { backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.lg, gap: spacing.md, boxShadow: shadows.lift },
+        { transform: [{ scale: pressed ? 0.99 : 1 }] },
+      ]}
+    >
+      <View style={[styles.row, { gap: spacing.md }]}>
+        <TradeIcon trade={booking.trade} size={48} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="heading" numberOfLines={2}>
+            {title}
+          </AppText>
+          <View style={[styles.row, { gap: spacing.sm }]}>
+            <View style={[styles.liveDot, { backgroundColor: colors.success, boxShadow: `0px 0px 0px 4px ${colors.successSoft}` }]} />
+            <AppText variant="caption" tone="muted" numberOfLines={2} style={{ flex: 1 }} accessibilityLiveRegion="polite">
+              {first ? `${t(`trades.${booking.trade}`)} · ${text}` : t(`trades.${booking.trade}`)}
+            </AppText>
+          </View>
+        </View>
+        <ChevronRight color={colors.textFaint} size={20} />
       </View>
-      <AppText variant="title" style={{ color: colors.onInk }} accessibilityLiveRegion="polite">
-        {text}
-      </AppText>
       {live?.startCode ? (
-        <View style={[styles.row, { gap: spacing.md }]}>
-          <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+        <View style={[styles.row, { gap: spacing.md, borderTopWidth: 1, borderColor: colors.border, paddingTop: spacing.md }]}>
+          <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
             {t('live.code')}
           </AppText>
           <View style={[styles.row, { gap: spacing.xs }]}>
             {live.startCode.split('').map((d, i) => (
-              <View key={i} style={[styles.codeTile, { borderRadius: radius.sm, backgroundColor: colors.onInk }]}>
+              <View key={i} style={[styles.codeTile, { borderRadius: radius.sm, backgroundColor: colors.primarySoft }]}>
                 <AppText variant="number" style={{ color: colors.ink }}>
                   {d}
                 </AppText>
@@ -435,7 +461,7 @@ function LiveTicket({ booking, onPress }: { booking: Booking; onPress: () => voi
           </View>
         </View>
       ) : null}
-    </JobTicket>
+    </Pressable>
   );
 }
 
@@ -452,9 +478,11 @@ const styles = StyleSheet.create({
   search: { minHeight: 46 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { width: '25%', alignItems: 'center', gap: 4, paddingHorizontal: 2 },
-  bookedCard: { width: 140 },
-  bookedArt: { height: 152, borderWidth: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  bookedCard: { width: 168 },
+  bookedArt: { height: 124, alignItems: 'center', justifyContent: 'center' },
   bookedPhoto: { width: '100%', height: '100%' },
+  priceTag: { position: 'absolute', left: 8, bottom: 8, paddingHorizontal: 8, paddingVertical: 2 },
+  liveDot: { width: 8, height: 8, borderRadius: 4 },
   box: {
     width: 60,
     height: 60,
@@ -462,8 +490,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   codeTile: {
-    width: 30,
-    height: 36,
+    minWidth: 30,
+    minHeight: 36,
+    paddingHorizontal: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },

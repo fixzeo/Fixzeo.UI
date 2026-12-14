@@ -30,7 +30,21 @@ export function ExpertLiveMap({ jobId }: { jobId: string }) {
   const [pinning, setPinning] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
-  usePolling(async () => setData({ live: await client.liveLocation(jobId), at: Date.now() }), 8000, true);
+  // Polling tries again every 8 seconds; until the first answer, a failure is shown under the spinner.
+  const [loadError, setLoadError] = useState<unknown>(null);
+  usePolling(
+    async () => {
+      try {
+        setData({ live: await client.liveLocation(jobId), at: Date.now() });
+        setLoadError(null);
+      } catch (e) {
+        setLoadError(e);
+        throw e;
+      }
+    },
+    8000,
+    true,
+  );
 
   async function pinHere(homeId: string) {
     setPinning(true);
@@ -53,8 +67,13 @@ export function ExpertLiveMap({ jobId }: { jobId: string }) {
   const live = data?.live;
   if (!data) {
     return (
-      <Panel style={{ alignItems: 'center', padding: spacing.xl }}>
+      <Panel style={{ alignItems: 'center', padding: spacing.xl, gap: spacing.sm }}>
         <ActivityIndicator color={colors.primary} />
+        {loadError ? (
+          <AppText variant="caption" tone="muted" align="center" accessibilityLiveRegion="polite">
+            {t(getBookingErrorMessageKey(loadError))}
+          </AppText>
+        ) : null}
       </Panel>
     );
   }

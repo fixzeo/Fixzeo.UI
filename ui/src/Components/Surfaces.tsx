@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'rea
  * a page header (badge, title, subtitle) and a section title.
  */
 
-/** White card with a hairline border and a soft shadow. Pressable when onPress is set; `selected` adds a forest outline. */
+/** White card on a soft shadow (no border). Pressable when onPress is set; `selected` adds a navy outline. */
 export function Panel({
   children,
   onPress,
@@ -15,7 +15,6 @@ export function Panel({
   accessibilityLabel,
   accessibilityRole,
   style,
-  padded = true,
 }: {
   children: ReactNode;
   onPress?: () => void;
@@ -23,15 +22,14 @@ export function Panel({
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'radio' | 'checkbox';
   style?: StyleProp<ViewStyle>;
-  padded?: boolean;
 }) {
   const { colors, radius, spacing, shadows } = useTheme();
   const base: ViewStyle = {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: selected ? 2 : 1,
-    borderColor: selected ? colors.primary : colors.border,
-    padding: padded ? spacing.lg : 0,
+    borderRadius: radius.xl,
+    borderWidth: selected ? 2 : 0,
+    borderColor: colors.primary,
+    padding: spacing.lg,
     boxShadow: selected ? shadows.raised : shadows.card,
   };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
@@ -48,24 +46,19 @@ export function Panel({
   );
 }
 
-/** Round icon well. `tone="solid"` is forest with a cream icon; `soft` is sage-tinted. */
+/** Round icon well: `soft` is light navy-tinted, `solid` is navy, `cream` is the raised surface. */
 export function IconBadge({ icon, size = 44, tone = 'soft' }: { icon: ReactNode; size?: number; tone?: 'soft' | 'solid' | 'cream' }) {
   const { colors } = useTheme();
   const bg = tone === 'solid' ? colors.primary : tone === 'cream' ? colors.surfaceRaised : colors.primarySoft;
   return <View style={[styles.badge, { width: size, height: size, borderRadius: size / 2, backgroundColor: bg }]}>{icon}</View>;
 }
 
-/** Screen title block: optional icon badge, a serif title and a muted subtitle. */
-export function PageHeader({ icon, title, subtitle, right }: { icon?: ReactNode; title: string; subtitle?: string; right?: ReactNode }) {
+/** Screen title block: optional icon badge, a title and a muted subtitle. */
+export function PageHeader({ icon, title, subtitle }: { icon?: ReactNode; title: string; subtitle?: string }) {
   const { spacing } = useTheme();
   return (
     <View style={{ gap: spacing.md, marginTop: spacing.sm, marginBottom: spacing.xl }}>
-      {icon || right ? (
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          {icon ? <IconBadge icon={icon} size={52} /> : <View />}
-          {right}
-        </View>
-      ) : null}
+      {icon ? <IconBadge icon={icon} size={52} /> : null}
       <View style={{ gap: spacing.xs }}>
         <AppText variant="title" accessibilityRole="header">
           {title}

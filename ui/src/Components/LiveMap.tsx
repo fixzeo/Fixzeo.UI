@@ -69,6 +69,7 @@ export function LiveMap({ markers, height = 200, label }: { markers: MapMarker[]
         : null}
       <Pressable
         accessibilityRole="link"
+        hitSlop={12}
         onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
         style={[styles.credit, { backgroundColor: colors.surface }]}
       >

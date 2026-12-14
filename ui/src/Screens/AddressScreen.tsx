@@ -127,7 +127,7 @@ export function AddressScreen() {
               {submitError}
             </AppText>
           ) : null}
-          <Button size="large" label={t('onboarding.address.cta')} loading={saving} onPress={submit} />
+          <Button variant="warm" size="large" label={t('onboarding.address.cta')} loading={saving} onPress={submit} />
         </>
       }
     >

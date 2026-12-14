@@ -192,10 +192,10 @@ export function HomeCarousel({
                       </AppText>
                     </View>
                   ) : null}
-                  <AppText variant="heading" numberOfLines={2} style={{ color: colors.onInk, fontSize: 19, lineHeight: 24 }}>
+                  <AppText variant="heading" numberOfLines={3} style={{ color: colors.onInk, fontSize: 19, lineHeight: 24 }}>
                     {s.title}
                   </AppText>
-                  <AppText variant="caption" numberOfLines={2} style={{ color: colors.onInkMuted }}>
+                  <AppText variant="caption" numberOfLines={3} style={{ color: colors.onInkMuted }}>
                     {s.body}
                   </AppText>
                   {s.tone === 'dark' ? (

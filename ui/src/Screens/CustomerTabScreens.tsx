@@ -64,7 +64,7 @@ export function ServicesTabScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius, typography, shadows } = useTheme();
-  const { catalog, trades, loading, startQuickFix, startWithService, startProblem } = useBookingDraft();
+  const { catalog, trades, loading, error, reload, startQuickFix, startWithService, startProblem } = useBookingDraft();
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [filter, setFilter] = useState<BookableTrade | 'all'>('all');
@@ -173,7 +173,16 @@ export function ServicesTabScreen() {
       }
     >
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
-      {!loading && shown.length === 0 ? (
+      {/* The price list didn't load: say so, rather than "no results". */}
+      {!loading && error && catalog.length === 0 ? (
+        <Panel style={{ gap: spacing.lg, alignItems: 'center', paddingVertical: spacing['2xl'] }}>
+          <AppText tone="muted" align="center" accessibilityLiveRegion="polite">
+            {t(getBookingErrorMessageKey(error))}
+          </AppText>
+          <Button variant="secondary" label={t('common.retry')} onPress={reload} />
+        </Panel>
+      ) : null}
+      {!loading && !(error && catalog.length === 0) && shown.length === 0 ? (
         <Panel style={{ gap: spacing.lg, alignItems: 'center', paddingVertical: spacing['2xl'] }}>
           <IconBadge icon={<Search color={colors.primary} size={24} />} size={56} />
           <AppText tone="muted" align="center">
@@ -208,7 +217,7 @@ export function ServicesTabScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`${t('home.seeAll')}: ${t(`trades.${g.trade}`)}`}
                 onPress={() => open(g.trade)}
-                hitSlop={8}
+                hitSlop={14}
                 style={({ pressed }) => [styles.row, { gap: 2, opacity: pressed ? 0.6 : 1 }]}
               >
                 <AppText variant="label" tone="primary">
@@ -249,7 +258,7 @@ function ServiceCard({ trade, code, name, price, onPress }: { trade: BookableTra
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
-        { borderRadius: radius.lg, backgroundColor: colors.surface, boxShadow: shadows.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
+        { borderRadius: radius.xl, backgroundColor: colors.surface, boxShadow: shadows.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
       ]}
     >
       <View style={[styles.cardArt, { backgroundColor: NEUTRAL_ART_CARD.bg }]}>
@@ -424,7 +433,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   // The pill around the field already shows focus: no second browser outline on web.
   search: { flex: 1, minHeight: 50, fontSize: 16 },
-  chip: { minHeight: 38, paddingHorizontal: 14, borderWidth: 1 },
+  chip: { minHeight: 44, paddingHorizontal: 14, borderWidth: 1 },
   card: { flex: 1, overflow: 'hidden' },
   cardArt: { height: 108, alignItems: 'center', justifyContent: 'center' },
   plus: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
