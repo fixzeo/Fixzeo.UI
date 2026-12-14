@@ -85,11 +85,13 @@ export function BookingDetailScreen() {
   }
 
   const canCancel = !!b && CANCELLABLE.includes(b.status) && (!live || LIVE_CANCELLABLE.includes(live.status));
+  // No bar at all when it would be empty (e.g. while the expert inspects): an empty bar looks broken.
+  const hasFooter = !!b && (!!error || askCancel || canCancel || confirmed);
 
   return (
     <Screen
       footer={
-        b ? (
+        hasFooter ? (
           <View style={{ gap: spacing.sm }}>
             {error ? (
               <AppText variant="caption" tone="danger" align="center">
@@ -134,7 +136,8 @@ export function BookingDetailScreen() {
 
       {b ? (
         <View style={{ gap: spacing.lg, marginTop: spacing.md }}>
-          {confirmed && b.status !== 'cancelled' && !(live && live.status !== 'requested') ? (
+          {/* "Booking confirmed!" only while things are on track: not once nobody accepted the instant job. */}
+          {confirmed && b.status !== 'cancelled' && !(live && (live.status !== 'requested' || live.searchExpired)) ? (
             <View style={[styles.row, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.xl, padding: spacing.lg }]}>
               <IconBadge icon={<CircleCheck color={colors.onPrimary} size={26} />} size={52} tone="solid" />
               <View style={{ flex: 1, gap: 2 }}>
@@ -385,11 +388,13 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
             </>
           )}
         </View>
-      ) : (
+      ) : declined || !(booking.status === 'completed' || booking.status === 'closed') ? (
+        // Once the job is finished, "your expert is working on it" is no longer true: the status pill
+        // says Completed and the bill says the visit fee was waived.
         <AppText variant="caption" style={{ marginTop: spacing.md, color: declined ? colors.textMuted : colors.success }}>
           {declined ? t('bookings.quote.declined') : t('bookings.quote.approved')}
         </AppText>
-      )}
+      ) : null}
     </Panel>
   );
 }

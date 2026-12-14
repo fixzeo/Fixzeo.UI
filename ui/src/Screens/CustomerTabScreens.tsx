@@ -329,6 +329,7 @@ export function AccountTabScreen() {
   const { colors, spacing, radius } = useTheme();
   const { homes } = useBookingDraft();
   const [busy, setBusy] = useState(false);
+  const [askSignOut, setAskSignOut] = useState(false);
   const name = account?.fullName ?? '';
 
   return (
@@ -403,20 +404,32 @@ export function AccountTabScreen() {
         </Panel>
       ) : null}
 
-      <Button
-        variant="secondary"
-        label={t('home.signOut')}
-        icon={<LogOut color={colors.primary} size={20} />}
-        loading={busy}
-        onPress={async () => {
-          setBusy(true);
-          try {
-            await signOut();
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
+      {/* Sign out asks once first, as in the pro app. */}
+      {askSignOut ? (
+        <View style={[styles.row, { gap: spacing.sm }]}>
+          <View style={{ flex: 1 }}>
+            <Button variant="secondary" label={t('common.cancel')} disabled={busy} onPress={() => setAskSignOut(false)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              variant="danger"
+              label={t('home.signOut')}
+              icon={<LogOut color={colors.onPrimary} size={20} />}
+              loading={busy}
+              onPress={async () => {
+                setBusy(true);
+                try {
+                  await signOut();
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </View>
+        </View>
+      ) : (
+        <Button variant="secondary" label={t('home.signOut')} icon={<LogOut color={colors.primary} size={20} />} onPress={() => setAskSignOut(true)} />
+      )}
       <AppText variant="caption" tone="faint" align="center">
         {t('account.version', { version: Constants.expoConfig?.version ?? '' })}
       </AppText>
