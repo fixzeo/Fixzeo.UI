@@ -1,4 +1,4 @@
-import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
 import {
   type BookableTrade,
   formatRelativeDay,
@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PhotoPicker } from '../Booking/BookingPhotos';
 import { getPreferredPro, setPreferredPro } from '../Booking/PreferredPro';
 import { ServicePicture } from '../Components/ServicePicture';
 import { IconBadge, PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
@@ -897,6 +898,8 @@ export function ReviewBookingScreen() {
   const bookingId = useRef(createRandomUuid());
   // "Book again": the customer's earlier expert is asked first, alone, for a short while.
   const [preferred, setPreferred] = useState(() => getPreferredPro());
+  // Photos picked here are uploaded once the booking is made.
+  const [photos, setPhotos] = useState<CasePhotoInput[]>([]);
 
   const isProblem = draft.mode === 'problem';
   const isNow = draft.when === 'now' && !isProblem;
@@ -933,9 +936,12 @@ export function ReviewBookingScreen() {
         await client.offerToPreferredPro(id, preferred.id).catch(() => false);
         setPreferredPro(null);
       }
+      // The booking is made even when the photos cannot be sent; the next screen says so.
+      let photosFailed = false;
+      if (photos.length) await client.attachPhotos(id, photos).catch(() => (photosFailed = true));
       reset();
       router.dismissAll();
-      router.push({ pathname: '/bookings/[id]', params: { id, confirmed: '1' } });
+      router.push({ pathname: '/bookings/[id]', params: photosFailed ? { id, confirmed: '1', photosFailed: '1' } : { id, confirmed: '1' } });
     } catch (e) {
       setError(t(getBookingErrorMessageKey(e)));
       setSaving(false);
@@ -1039,6 +1045,8 @@ export function ReviewBookingScreen() {
             </Pressable>
           </View>
         ) : null}
+
+        <PhotoPicker photos={photos} onChange={setPhotos} />
 
         {/* Promises */}
         <View style={[styles.note, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.md, padding: spacing.md }]}>

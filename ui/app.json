@@ -42,6 +42,13 @@
         {
           "locationWhenInUsePermission": "Fixzeo uses your location to fill in your address and show where your expert is."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Fixzeo uses the camera so you can photograph the problem for your expert.",
+          "photosPermission": "Fixzeo uses your photos so you can show the problem to your expert."
+        }
       ]
     ],
     "experiments": {

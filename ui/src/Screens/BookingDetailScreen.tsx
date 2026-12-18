@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AfterJobSection } from '../Booking/AfterJobCards';
+import { PhotoStrip } from '../Booking/BookingPhotos';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
@@ -43,7 +44,7 @@ function sosAvailable(live: LiveStatus): boolean {
 export function BookingDetailScreen() {
   const router = useRouter();
   const client = useBookingClient();
-  const { id, confirmed } = useLocalSearchParams<{ id: string; confirmed?: string }>();
+  const { id, confirmed, photosFailed } = useLocalSearchParams<{ id: string; confirmed?: string; photosFailed?: string }>();
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius } = useTheme();
@@ -187,6 +188,30 @@ export function BookingDetailScreen() {
           {live && live.status !== 'requested' && live.status !== 'matched' && live.status !== 'cancelled' ? <AssignedExpertTracker live={live} /> : null}
           {live ? <NextVisitBanner live={live} /> : null}
           {live && live.status === 'en_route' ? <ExpertLiveMap jobId={live.jobId} /> : null}
+          {photosFailed ? (
+            <Panel style={{ backgroundColor: colors.surfaceRaised }}>
+              <AppText accessibilityLiveRegion="polite">{t('bookings.photos.failed')}</AppText>
+            </Panel>
+          ) : null}
+          {/* Parts the expert says he is bringing: a hint at the list price, billed only if used. */}
+          {live && live.bringing.length && ['accepted', 'en_route', 'arrived'].includes(live.status) ? (
+            <Panel style={{ gap: spacing.sm }}>
+              <AppText variant="bodyStrong">{t('bookings.bringing.title', { name: (live.pro?.name ?? '').replace(/ \(demo\)$/, '').split(' ')[0] })}</AppText>
+              {live.bringing.map((p, k) => (
+                <View key={`${p.name.en}-${k}`} style={[styles.rowBetween, { gap: spacing.md }]}>
+                  <AppText style={{ flex: 1 }}>
+                    {getLocalizedText(p.name, language)}
+                    {p.quantity > 1 ? ` × ${p.quantity}` : ''}
+                  </AppText>
+                  {p.pricePaise != null ? <AppText tone="muted">{t('bookings.bringing.each', { price: formatRupees(p.pricePaise) })}</AppText> : null}
+                </View>
+              ))}
+              <AppText variant="caption" tone="muted">
+                {t('bookings.bringing.hint')}
+              </AppText>
+            </Panel>
+          ) : null}
+          {b.photos.length ? <PhotoStrip photos={b.photos} /> : null}
           {live && sosAvailable(live) ? <SosButton onRaise={(where) => client.raiseSos(live.jobId, where)} /> : null}
 
           <QuoteSection booking={b} onChanged={reloadBooking} />
