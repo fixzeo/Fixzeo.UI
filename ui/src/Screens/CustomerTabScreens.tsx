@@ -10,7 +10,7 @@ import {
 } from '@fixzeo/app-shell';
 import { LANGUAGE_LABELS, LANGUAGES, useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatIndianMobile, formatRupees } from '@fixzeo/shared';
-import { AppText, Button, EmptyBookingsArt, NEUTRAL_ART_CARD, ServiceArt, useTheme } from '@fixzeo/ui';
+import { AppText, Button, EmptyBookingsArt, ServiceArt, useTheme } from '@fixzeo/ui';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Check, ChevronRight, Languages, LogOut, MapPin, Plus, Search, X } from 'lucide-react-native';
@@ -18,7 +18,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getServiceArt } from '../Booking/ServiceIcons';
+import { ServicePicture } from '../Components/ServicePicture';
 import { IconBadge, Panel } from '../Components/Surfaces';
 
 /** Page frame for a tab: white page, safe area, padded scroll, big title. */
@@ -261,9 +261,7 @@ function ServiceCard({ trade, code, name, price, onPress }: { trade: BookableTra
         { borderRadius: radius.xl, backgroundColor: colors.surface, boxShadow: shadows.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
       ]}
     >
-      <View style={[styles.cardArt, { backgroundColor: NEUTRAL_ART_CARD.bg }]}>
-        <ServiceArt kind={getServiceArt(code, trade)} size={104} neutral />
-      </View>
+      <ServicePicture code={code} trade={trade} artSize={104} style={styles.cardArt} />
       <View style={{ flex: 1, padding: spacing.md, gap: spacing.sm, justifyContent: 'space-between' }}>
         <AppText variant="bodyStrong" numberOfLines={2} style={{ fontSize: 15, lineHeight: 20 }}>
           {name}

@@ -8,8 +8,8 @@ import {
   useBookingDraft,
 } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees } from '@fixzeo/shared';
-import { AppText, DiagnoseArt, NEUTRAL_ART_CARD, ServiceArt, useTheme, type ServiceArtKind } from '@fixzeo/ui';
+import { formatRupees, type Trade } from '@fixzeo/shared';
+import { AppText, DiagnoseArt, NEUTRAL_ART_CARD, useTheme } from '@fixzeo/ui';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { ChevronDown, ChevronRight, MapPin, Search } from 'lucide-react-native';
@@ -17,9 +17,10 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { POPULAR_SERVICE_CODES, RECOMMENDED_SERVICE_CODES, getServiceArt } from '../Booking/ServiceIcons';
+import { POPULAR_SERVICE_CODES, RECOMMENDED_SERVICE_CODES } from '../Booking/ServiceIcons';
 import { getServicePhoto } from '../Booking/ServicePhotos';
 import { HomeCarousel } from '../Components/HomeCarousel';
+import { ServicePicture } from '../Components/ServicePicture';
 import { useCurrentPlace } from '../Location/CurrentPlace';
 
 const LIVE: Booking['status'][] = ['new', 'scheduled', 'in_progress'];
@@ -279,7 +280,7 @@ export function CustomerHomeScreen() {
                     onPress={() => openService(s)}
                     style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <ServiceTile kind={getServiceArt(s.code, s.trade)} />
+                    <ServiceTile code={s.code} trade={s.trade} />
                     <AppText variant="caption" align="center" numberOfLines={2}>
                       {name}
                     </AppText>
@@ -381,19 +382,10 @@ function Section({ title, right, children }: { title: string; right?: React.Reac
   );
 }
 
-/** A service picture on a neutral grey card. */
-function ServiceTile({ kind }: { kind: ServiceArtKind }) {
+/** A service picture (photo, or drawing on a neutral grey card). */
+function ServiceTile({ code, trade }: { code: string; trade: Trade }) {
   const { radius } = useTheme();
-  return (
-    <View
-      style={[
-        styles.box,
-        { backgroundColor: NEUTRAL_ART_CARD.bg, borderRadius: radius.lg },
-      ]}
-    >
-      <ServiceArt kind={kind} size={56} neutral />
-    </View>
-  );
+  return <ServicePicture code={code} trade={trade} artSize={56} style={[styles.box, { borderRadius: radius.lg }]} />;
 }
 
 /** The live "now" job as a white floating card with a green "live" dot, refreshed every few seconds. */

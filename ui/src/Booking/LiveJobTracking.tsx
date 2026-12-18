@@ -131,6 +131,11 @@ export function AssignedExpertTracker({ live }: { live: LiveStatus }) {
               <AppText variant="caption" style={{ color: colors.onInkMuted }}>
                 {t('live.level', { level: live.pro.level })}, {t('live.jobsDone', { count: live.pro.jobsDone })}
               </AppText>
+              {live.pro.ratingAvg != null && live.pro.ratingCount > 0 ? (
+                <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+                  {t('live.ratingLine', { avg: live.pro.ratingAvg.toFixed(1), count: live.pro.ratingCount })}
+                </AppText>
+              ) : null}
               {live.crew ? (
                 <AppText variant="caption" style={{ color: colors.onInkMuted }}>
                   {t('live.team', { crew: live.crew.name })}

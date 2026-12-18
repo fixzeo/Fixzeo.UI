@@ -17,6 +17,7 @@ import { CalendarDays, CircleCheck, ClipboardList, MapPin, Zap } from 'lucide-re
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { AfterJobSection } from '../Booking/AfterJobCards';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
@@ -69,6 +70,11 @@ export function BookingDetailScreen() {
   }, [liveStep, reloadBooking]);
   // While the expert inspects, the quote arrives without a job step changing: check for it.
   usePolling(async () => reloadBooking(), 5000, b?.status === 'inspected');
+  // A finished booking is not polled, but its expert (name, rating) is still wanted for rating and "Book again".
+  const finishedStatus = b?.status === 'completed' || b?.status === 'closed';
+  useEffect(() => {
+    if (finishedStatus && !lastLive) client.liveStatus(id).then(setLive, () => undefined);
+  }, [finishedStatus, lastLive, client, id]);
 
   async function cancel() {
     setCancelling(true);
@@ -184,6 +190,7 @@ export function BookingDetailScreen() {
           {live && sosAvailable(live) ? <SosButton onRaise={(where) => client.raiseSos(live.jobId, where)} /> : null}
 
           <QuoteSection booking={b} onChanged={reloadBooking} />
+          <AfterJobSection booking={b} live={live} onChanged={reloadBooking} />
 
           <Panel>
             <View style={[styles.rowBetween, { gap: spacing.md }]}>
@@ -236,6 +243,22 @@ export function BookingDetailScreen() {
                   <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(i.unitPricePaise * i.quantity)}</AppText>
                 </View>
               ))}
+              {billFromQuote(b) && b.quote!.parts.length ? (
+                <>
+                  <AppText variant="label" tone="muted" style={{ marginTop: spacing.xs }}>
+                    {t('bookings.quote.parts')}
+                  </AppText>
+                  {b.quote!.parts.map((p) => (
+                    <View key={p.partId} style={[styles.rowBetween, { gap: spacing.md }]}>
+                      <AppText style={{ flex: 1 }}>
+                        {getLocalizedText(p.name, language)}
+                        {p.quantity > 1 ? ` × ${p.quantity}` : ''}
+                      </AppText>
+                      <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(p.unitPricePaise * p.quantity)}</AppText>
+                    </View>
+                  ))}
+                </>
+              ) : null}
               {billFromQuote(b) ? (
                 <AppText variant="caption" tone="muted">
                   {t('bookings.quote.feeWaivedDone')}
@@ -248,7 +271,8 @@ export function BookingDetailScreen() {
                 { backgroundColor: colors.surfaceRaised, borderRadius: radius.md, marginTop: spacing.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
               ]}
             >
-              <AppText variant="bodyStrong">{t('book.review.total')}</AppText>
+              {/* "Labour" only while the bill is labour alone; an approved quote adds parts. */}
+              <AppText variant="bodyStrong">{billFromQuote(b) && b.quote!.parts.length ? t('bookings.quote.total') : t('book.review.total')}</AppText>
               <AppText variant="number" style={{ fontSize: 22, lineHeight: 28 }}>
                 {b.estimatePaise != null ? formatRupees(b.estimatePaise) : t('book.review.priceAfterVisit')}
               </AppText>
@@ -285,6 +309,27 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
           <AppText style={{ flex: 1 }}>{t('bookings.quote.inspecting')}</AppText>
           <ActivityIndicator color={colors.primary} />
         </View>
+      </Panel>
+    );
+  }
+  // The expert found nothing to fix: advice only, and only the visit fee is due.
+  if (booking.adviceOnly) {
+    return (
+      <Panel>
+        <View style={[styles.row, { gap: spacing.md, marginBottom: spacing.md }]}>
+          <IconBadge icon={<ClipboardList color={colors.primary} size={18} />} size={36} />
+          <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+            {t('bookings.advice.title')}
+          </AppText>
+        </View>
+        {booking.adviceNote ? (
+          <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }}>
+            <AppText>{booking.adviceNote}</AppText>
+          </View>
+        ) : null}
+        <AppText variant="caption" tone="muted" style={{ marginTop: spacing.md }}>
+          {t('bookings.advice.body', { fee })}
+        </AppText>
       </Panel>
     );
   }
@@ -327,6 +372,22 @@ function QuoteSection({ booking, onChanged }: { booking: Booking; onChanged: () 
             <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(i.unitPricePaise * i.quantity)}</AppText>
           </View>
         ))}
+        {quote.parts.length ? (
+          <>
+            <AppText variant="label" tone="muted" style={{ marginTop: spacing.xs }}>
+              {t('bookings.quote.parts')}
+            </AppText>
+            {quote.parts.map((p) => (
+              <View key={p.partId} style={[styles.rowBetween, { gap: spacing.md }]}>
+                <AppText style={{ flex: 1 }}>
+                  {getLocalizedText(p.name, language)}
+                  {p.quantity > 1 ? ` × ${p.quantity}` : ''}
+                </AppText>
+                <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(p.unitPricePaise * p.quantity)}</AppText>
+              </View>
+            ))}
+          </>
+        ) : null}
       </View>
       {quote.note ? (
         <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md, gap: 2 }}>

@@ -15,16 +15,17 @@ import {
   useTradeTint,
 } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus } from '@fixzeo/shared';
-import { AppText, Button, NEUTRAL_ART_CARD, Screen, ServiceArt, TextField, useTheme, type ServiceArtKind } from '@fixzeo/ui';
+import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus, type Trade } from '@fixzeo/shared';
+import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
-import { Check, Sparkles, ChevronRight, Clock, House, MapPin, MessageSquareText, Pencil, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
+import { Check, Sparkles, ChevronRight, Clock, House, MapPin, MessageSquareText, Pencil, Repeat, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { getServiceArt } from '../Booking/ServiceIcons';
+import { getPreferredPro, setPreferredPro } from '../Booking/PreferredPro';
+import { ServicePicture } from '../Components/ServicePicture';
 import { IconBadge, PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
 import { TradeHeroArt } from '../Components/TradeHeroArt';
 
@@ -205,7 +206,7 @@ export function QuickFixItemsScreen() {
                   },
                 ]}
               >
-                <TintTile kind={getServiceArt(s.code, s.trade)} />
+                <TintTile code={s.code} trade={s.trade} />
                 <View style={{ flex: 1, gap: 2, paddingTop: 2 }}>
                   <AppText variant="bodyStrong" numberOfLines={2}>
                     {name}
@@ -275,9 +276,7 @@ export function QuickFixItemsScreen() {
                     },
                   ]}
                 >
-                  <View style={[styles.square, { width: 48, height: 48, borderRadius: radius.md, backgroundColor: NEUTRAL_ART_CARD.bg }]}>
-                    <ServiceArt kind={getServiceArt(s.code, s.trade)} size={46} neutral />
-                  </View>
+                  <ServicePicture code={s.code} trade={s.trade} artSize={46} style={{ width: 48, height: 48, borderRadius: radius.md }} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <AppText variant="bodyStrong" numberOfLines={2}>
                       {name}
@@ -287,9 +286,14 @@ export function QuickFixItemsScreen() {
                         {getLocalizedText(s.description, language)}
                       </AppText>
                     ) : null}
+                    {s.surveyFirst ? (
+                      <AppText variant="label" tone="primary">
+                        {t('book.services.surveyFirst')}
+                      </AppText>
+                    ) : null}
                   </View>
                   <AppText variant="number" style={{ fontSize: 15, lineHeight: 22 }}>
-                    {price}
+                    {s.surveyFirst ? t('book.services.fromPrice', { price }) : price}
                   </AppText>
                 </Pressable>
               );
@@ -400,14 +404,10 @@ function TradeHero({ trade, fromPrice }: { trade: BookableTrade; fromPrice: stri
   );
 }
 
-/** Square service picture: its drawing on a neutral grey card, like every service card in the app. */
-function TintTile({ kind }: { kind: ServiceArtKind }) {
+/** Square service picture: its photo, or its drawing on a neutral grey card. */
+function TintTile({ code, trade }: { code: string; trade: Trade }) {
   const { radius } = useTheme();
-  return (
-    <View style={[styles.square, { width: 80, height: 80, borderRadius: radius.lg, backgroundColor: NEUTRAL_ART_CARD.bg }]}>
-      <ServiceArt kind={kind} size={72} neutral />
-    </View>
-  );
+  return <ServicePicture code={code} trade={trade} artSize={72} style={{ width: 80, height: 80, borderRadius: radius.lg }} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -895,6 +895,8 @@ export function ReviewBookingScreen() {
   const [saving, setSaving] = useState(false);
   // One id per review visit: pressing Confirm twice, or retrying after a network error, never books twice.
   const bookingId = useRef(createRandomUuid());
+  // "Book again": the customer's earlier expert is asked first, alone, for a short while.
+  const [preferred, setPreferred] = useState(() => getPreferredPro());
 
   const isProblem = draft.mode === 'problem';
   const isNow = draft.when === 'now' && !isProblem;
@@ -926,6 +928,11 @@ export function ReviewBookingScreen() {
         slotStart,
         description: draft.description.trim() || undefined,
       });
+      if (preferred) {
+        // False (or an error) only means normal matching goes on, so it never blocks the booking.
+        await client.offerToPreferredPro(id, preferred.id).catch(() => false);
+        setPreferredPro(null);
+      }
       reset();
       router.dismissAll();
       router.push({ pathname: '/bookings/[id]', params: { id, confirmed: '1' } });
@@ -1011,6 +1018,28 @@ export function ReviewBookingScreen() {
           ) : null}
         </View>
 
+        {preferred ? (
+          <View style={[styles.row, { gap: spacing.md, backgroundColor: colors.primarySoft, borderRadius: radius.md, padding: spacing.md }]}>
+            <Repeat color={colors.primary} size={20} />
+            <AppText variant="bodyStrong" style={{ flex: 1 }}>
+              {t('book.review.askFirst', { name: preferred.name.replace(/ \(demo\)$/, '') })}
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('book.review.askFirstNo')}
+              hitSlop={12}
+              onPress={() => {
+                setPreferredPro(null);
+                setPreferred(null);
+              }}
+            >
+              <AppText variant="label" tone="primary" style={{ textDecorationLine: 'underline' }}>
+                {t('book.review.askFirstNo')}
+              </AppText>
+            </Pressable>
+          </View>
+        ) : null}
+
         {/* Promises */}
         <View style={[styles.note, { gap: spacing.md, backgroundColor: colors.successSoft, borderRadius: radius.md, padding: spacing.md }]}>
           <ShieldCheck color={colors.success} size={20} />
@@ -1091,14 +1120,10 @@ export function ReviewBookingScreen() {
   );
 }
 
-/** Small service picture on a neutral grey card, for order lines. */
+/** Small service picture (photo, or drawing on a neutral grey card), for order lines. */
 function SmallTintTile({ trade, code }: { trade: BookableTrade; code: string }) {
   const { radius } = useTheme();
-  return (
-    <View style={[styles.square, { width: 48, height: 48, borderRadius: radius.md, backgroundColor: NEUTRAL_ART_CARD.bg }]}>
-      <ServiceArt kind={getServiceArt(code, trade)} size={44} neutral />
-    </View>
-  );
+  return <ServicePicture code={code} trade={trade} artSize={44} style={{ width: 48, height: 48, borderRadius: radius.md }} />;
 }
 
 const styles = StyleSheet.create({
