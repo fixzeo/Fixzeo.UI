@@ -136,6 +136,8 @@ const BY_CODE: Record<string, ServiceArtKind> = {
   fa_single_bed: 'bed',
   fa_double_bed: 'bed',
   fa_bunk_bed: 'bed',
+  fa_loft_bed: 'bed',
+  fa_rack: 'bookshelf',
   fa_kids_bed: 'cot',
   fa_diwan: 'bed',
   fa_wardrobe_1: 'wardrobe',
