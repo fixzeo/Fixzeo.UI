@@ -19,6 +19,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AfterJobSection } from '../Booking/AfterJobCards';
 import { PhotoStrip } from '../Booking/BookingPhotos';
+import { MaterialsCard } from '../Components/MaterialsCard';
 import { WorkshopCard } from '../Components/WorkshopCard';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
@@ -229,6 +230,7 @@ export function BookingDetailScreen() {
           {b.trade === 'appliances' && ['approved', 'in_progress', 'completed'].includes(b.status) ? (
             <WorkshopCard caseId={b.id} live={!FINISHED.includes(b.status)} />
           ) : null}
+          {['approved', 'in_progress', 'completed', 'quoted'].includes(b.status) ? <MaterialsCard caseId={b.id} live={!FINISHED.includes(b.status)} /> : null}
           <QuoteSection booking={b} onChanged={reloadBooking} />
           <AfterJobSection booking={b} live={live} onChanged={reloadBooking} />
 
