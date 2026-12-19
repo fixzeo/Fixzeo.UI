@@ -72,7 +72,7 @@ export function WorkshopCard({ caseId, live }: { caseId: string; live: boolean }
             {say('workshop.proposedBody', {
               shop: order.shop.name,
               address: order.shop.address,
-              days: order.promisedDays,
+              time: order.promisedHours === 24 ? say('workshop.timeDay') : say('workshop.timeHours', { count: order.promisedHours }),
               value: formatRupees(order.declaredValuePaise),
             })}
           </AppText>

@@ -1,16 +1,13 @@
 import { isBookingError, useBookingClient } from '@fixzeo/api-client';
 import { ChoiceChip, formatRelativeDay, getBookingErrorMessageKey } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
-import { formatSlotHours, getBookableSlotDays } from '@fixzeo/shared';
+import { CUSTOMER_SLOT_DAYS_AHEAD, formatSlotHours, getBookableSlotDays } from '@fixzeo/shared';
 import { AppText, Button, useTheme } from '@fixzeo/ui';
 import { SearchX } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { IconBadge, Panel } from '../Components/Surfaces';
-
-/** Days offered when moving to a time slot. */
-const DAYS_SHOWN = 7;
 
 /**
  * An instant booking nobody accepted in time. The customer can look again (only if an expert is
@@ -20,7 +17,7 @@ export function NoExpertCard({ caseId, onChanged }: { caseId: string; onChanged:
   const client = useBookingClient();
   const { t } = useTranslation();
   const { spacing, colors } = useTheme();
-  const days = useMemo(() => getBookableSlotDays().filter((d) => d.slots.some((s) => s.available)).slice(0, DAYS_SHOWN), []);
+  const days = useMemo(() => getBookableSlotDays(new Date(), CUSTOMER_SLOT_DAYS_AHEAD).filter((d) => d.slots.some((s) => s.available)), []);
   const [picking, setPicking] = useState(false);
   const [date, setDate] = useState(days[0]?.date ?? '');
   const [slot, setSlot] = useState<string | null>(null);

@@ -4,22 +4,26 @@ import {
   BookingCard,
   getBookingErrorMessageKey,
   getLocalizedText,
+  QuantityStepper,
   TradeIcon,
   translateHomeLabel,
   useBookingDraft,
 } from '@fixzeo/app-shell';
 import { LANGUAGE_LABELS, LANGUAGES, useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatIndianMobile, formatRupees } from '@fixzeo/shared';
-import { AppText, Button, EmptyBookingsArt, ServiceArt, useTheme } from '@fixzeo/ui';
+import { formatIndianMobile } from '@fixzeo/shared';
+import { AppText, Button, EmptyBookingsArt, useTheme } from '@fixzeo/ui';
 import Constants from 'expo-constants';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Check, ChevronRight, Languages, LogOut, MapPin, Plus, Search, X } from 'lucide-react-native';
+import { Check, ChevronRight, Languages, LogOut, MapPin, Search, X } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ServicePicture } from '../Components/ServicePicture';
+import { ServiceRow } from '../Components/ServiceRow';
 import { IconBadge, Panel } from '../Components/Surfaces';
+
+/** Services shown per trade on the "All" view before "See all". */
+const PREVIEW_COUNT = 4;
 
 /** Page frame for a tab: white page, safe area, padded scroll, big title. */
 function TabPage({ title, children, header }: { title: string; children: React.ReactNode; header?: React.ReactNode }) {
@@ -140,7 +144,7 @@ export function ServicesTabScreen() {
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ flexGrow: 0, marginHorizontal: -spacing.lg }}
-            contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}
+            contentContainerStyle={{ gap: spacing.xl, paddingHorizontal: spacing.lg }}
           >
             {(['all', ...trades] as const).map((key) => {
               const active = filter === key;
@@ -150,21 +154,12 @@ export function ServicesTabScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   onPress={() => setFilter(key)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    styles.chip,
-                    {
-                      gap: spacing.xs,
-                      borderRadius: radius.pill,
-                      borderColor: active ? colors.primary : colors.border,
-                      backgroundColor: active ? colors.primary : pressed ? colors.primarySoft : colors.surface,
-                    },
-                  ]}
+                  style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}
                 >
-                  {key === 'all' ? null : <ServiceArt kind={key} size={22} />}
-                  <AppText variant="label" style={{ color: active ? colors.onPrimary : colors.text, fontSize: 14, lineHeight: 18 }}>
+                  <AppText variant={active ? 'bodyStrong' : 'body'} style={{ color: active ? colors.primaryText : colors.textMuted }}>
                     {key === 'all' ? t('servicesTab.all') : t(`trades.${key}`)}
                   </AppText>
+                  <View style={[styles.tabLine, { backgroundColor: active ? colors.warm : 'transparent' }]} />
                 </Pressable>
               );
             })}
@@ -199,8 +194,8 @@ export function ServicesTabScreen() {
         </Panel>
       ) : null}
       {shown.map((g) => {
-        const pairs: (typeof g.services)[] = [];
-        for (let i = 0; i < g.services.length; i += 2) pairs.push(g.services.slice(i, i + 2));
+        // Under "All" each trade shows a few services and "See all"; a trade chip or a search shows everything.
+        const rows = filter === 'all' && !q ? g.services.slice(0, PREVIEW_COUNT) : g.services;
         return (
           <View key={g.trade} style={{ gap: spacing.md }}>
             <View style={[styles.row, { gap: spacing.md }]}>
@@ -213,6 +208,7 @@ export function ServicesTabScreen() {
                   {t('book.services.count', { count: g.services.length })}
                 </AppText>
               </View>
+              {rows.length < g.services.length ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${t('home.seeAll')}: ${t(`trades.${g.trade}`)}`}
@@ -225,57 +221,27 @@ export function ServicesTabScreen() {
                 </AppText>
                 <ChevronRight color={colors.primaryText} size={16} />
               </Pressable>
+              ) : null}
             </View>
-            {pairs.map((pair) => (
-              <View key={pair[0]!.id} style={[styles.row, { gap: spacing.md, alignItems: 'stretch' }]}>
-                {pair.map((svc) => (
-                  <ServiceCard
-                    key={svc.id}
-                    trade={g.trade}
-                    code={svc.code}
-                    name={getLocalizedText(svc.name, language)}
-                    price={svc.pricePaise}
-                    onPress={() => open(g.trade, svc.id)}
-                  />
-                ))}
-                {pair.length === 1 ? <View style={{ flex: 1 }} /> : null}
-              </View>
-            ))}
+            {rows.map((svc) => {
+              const name = getLocalizedText(svc.name, language);
+              return (
+                <ServiceRow
+                  key={svc.id}
+                  trade={svc.trade}
+                  code={svc.code}
+                  name={name}
+                  unit={svc.unit ? getLocalizedText(svc.unit, language) : null}
+                  pricePaise={svc.pricePaise}
+                  selected={false}
+                  action={<QuantityStepper name={name} quantity={0} onChange={() => open(g.trade, svc.id)} />}
+                />
+              );
+            })}
           </View>
         );
       })}
     </TabPage>
-  );
-}
-
-/** A service as a picture card: the illustration on a grey card, then name, price and a "+". */
-function ServiceCard({ trade, code, name, price, onPress }: { trade: BookableTrade; code: string; name: string; price: number; onPress: () => void }) {
-  const { colors, spacing, radius, shadows } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${formatRupees(price)}`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        { borderRadius: radius.xl, backgroundColor: colors.surface, boxShadow: shadows.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
-      ]}
-    >
-      <ServicePicture code={code} trade={trade} artSize={104} style={styles.cardArt} />
-      <View style={{ flex: 1, padding: spacing.md, gap: spacing.sm, justifyContent: 'space-between' }}>
-        <AppText variant="bodyStrong" numberOfLines={2} style={{ fontSize: 15, lineHeight: 20 }}>
-          {name}
-        </AppText>
-        <View style={[styles.row, { justifyContent: 'space-between' }]}>
-          <AppText variant="number" style={{ fontSize: 16, lineHeight: 22 }}>
-            {formatRupees(price)}
-          </AppText>
-          <View style={[styles.plus, { backgroundColor: colors.primarySoft }]}>
-            <Plus color={colors.primaryText} size={16} strokeWidth={2.5} />
-          </View>
-        </View>
-      </View>
-    </Pressable>
   );
 }
 
@@ -444,10 +410,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   // The pill around the field already shows focus: no second browser outline on web.
   search: { flex: 1, minHeight: 50, fontSize: 16 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderWidth: 1 },
-  card: { flex: 1, overflow: 'hidden' },
-  cardArt: { height: 108, alignItems: 'center', justifyContent: 'center' },
-  plus: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tab: { height: 47, justifyContent: 'center', alignItems: 'center' },
+  tabLine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, borderRadius: 2 },
   clear: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   langOption: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 48 },

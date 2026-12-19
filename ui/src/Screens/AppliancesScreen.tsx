@@ -1,22 +1,31 @@
 import { useBookingClient, type ApplianceType } from '@fixzeo/api-client';
-import { getLocalizedText, TopBar, useBookingDraft } from '@fixzeo/app-shell';
+import { getLocalizedText, useBookingDraft } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees } from '@fixzeo/shared';
-import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
+import { AppText, Button, Screen, type ServiceArtKind, useTheme } from '@fixzeo/ui';
 import { useRouter } from 'expo-router';
-import { Plus, WashingMachine, X } from 'lucide-react-native';
+import { formatRupees } from '@fixzeo/shared';
+import { Check, ChevronRight, Stethoscope } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
+import { ServiceRow } from '../Components/ServiceRow';
+import { TradeHero } from '../Components/TradeHero';
 
-/** The inspection visit fee (waived when the customer goes ahead with the repair). */
-const VISIT_FEE_PAISE = 9900;
+/** The drawing for each appliance until real photos are added; anything not listed uses the generic appliance drawing. */
+const APPLIANCE_ART: Record<string, ServiceArtKind> = {
+  washing_machine: 'washer',
+  ro: 'ro',
+  geyser: 'geyser',
+  water_pump: 'pump',
+  tv: 'tv',
+  stabiliser: 'inverter',
+};
+
 const MAX_APPLIANCES = 5;
 
 /**
- * Book one or more home appliances for a visit: pick each appliance, say its brand, age and the problem.
- * An expert from a partner repair shop that fixes all of them is sent; the server decides who is eligible.
+ * Book appliance repairs like any other trade: pick the problem from the list, one per appliance. An expert from a
+ * partner repair shop that fixes all the chosen appliances is sent; the server decides who is eligible.
  */
 export function AppliancesScreen() {
   const router = useRouter();
@@ -24,16 +33,11 @@ export function AppliancesScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius } = useTheme();
-  const { draft, startAppliances, setAppliances } = useBookingDraft();
+  const { draft, catalog, startAppliances, startProblem, setAppliances } = useBookingDraft();
   const [types, setTypes] = useState<ApplianceType[] | null>(null);
   // Appliances with an expert who can repair them now; null until known (then everything is allowed).
   const [covered, setCovered] = useState<string[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [adding, setAdding] = useState(true);
-  const [type, setType] = useState<string | null>(null);
-  const [brand, setBrand] = useState('');
-  const [age, setAge] = useState('');
-  const [problem, setProblem] = useState('');
 
   useEffect(() => {
     startAppliances();
@@ -53,178 +57,128 @@ export function AppliancesScreen() {
   useEffect(load, [load]);
 
   const list = draft.mode === 'problem' && draft.trade === 'appliances' ? draft.appliances : [];
-  const nameOf = (code: string) => {
-    const found = types?.find((x) => x.code === code);
-    return found ? getLocalizedText(found.name, language) : code;
+  const faultsOf = (code: string) => catalog.filter((x) => x.trade === 'appliances' && x.applianceType === code);
+  const diagnosis = catalog.find((x) => x.trade === 'appliances' && x.jobType === 'diagnose_and_fix');
+  // Not sure which service? Describe the problem instead and an expert comes to check it.
+  const describe = () => {
+    startProblem('appliances');
+    router.push('/book/problem');
   };
-  const taken = new Set(list.map((a) => a.type));
-  const ageNumber = age.trim() === '' ? null : Number(age);
-  const ageOk = ageNumber === null || (Number.isInteger(ageNumber) && ageNumber >= 0 && ageNumber <= 40);
-  const canSave = !!type && problem.trim().length >= 3 && ageOk;
-  const showForm = (adding || list.length === 0) && list.length < MAX_APPLIANCES;
-  const someNotCovered = !!covered && !!types && types.some((x) => !covered.includes(x.code));
+  const limitReached = list.length >= MAX_APPLIANCES;
+  const shown = types ? types.filter((x) => faultsOf(x.code).length > 0) : [];
 
-  function save() {
-    if (!type || !canSave) return;
-    setAppliances([...list, { type, brand: brand.trim() || null, ageYears: ageNumber, problem: problem.trim() }]);
-    setType(null);
-    setBrand('');
-    setAge('');
-    setProblem('');
-    setAdding(false);
+  // One problem per appliance: picking another replaces it, picking the same one takes it off the list.
+  function toggle(type: string, fault: string) {
+    const current = list.find((a) => a.type === type);
+    if (current?.fault === fault) {
+      setAppliances(list.filter((a) => a.type !== type));
+      return;
+    }
+    if (!current && limitReached) return;
+    const next = { type, brand: null, ageYears: null, fault, problem: '' };
+    setAppliances(current ? list.map((a) => (a.type === type ? next : a)) : [...list, next]);
   }
 
   return (
     <Screen
+      hero={<TradeHero trade="appliances" fromPrice={null} />}
       footer={
         <View style={{ gap: spacing.sm }}>
           {list.length === 0 ? (
             <AppText variant="caption" tone="muted" align="center" accessibilityLiveRegion="polite">
               {t('appliances.needOne')}
             </AppText>
+          ) : limitReached ? (
+            <AppText variant="caption" tone="muted" align="center">
+              {t('appliances.limit')}
+            </AppText>
           ) : null}
           <Button variant="warm" size="large" label={t('appliances.cta')} disabled={list.length === 0} onPress={() => router.push('/book/slot')} />
         </View>
       }
     >
-      <TopBar back />
-      <PageHeader icon={<WashingMachine color={colors.primary} size={24} />} title={t('appliances.title')} subtitle={t('appliances.subtitle')} />
-
-      {list.length ? (
-        <>
-          <SectionTitle>{t('appliances.yourList')}</SectionTitle>
-          <View style={{ gap: spacing.sm }}>
-            {list.map((a) => (
-              <Panel key={a.type}>
-                <View style={[styles.row, { gap: spacing.md, alignItems: 'flex-start' }]}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <AppText variant="bodyStrong">
-                      {[nameOf(a.type), a.brand, a.ageYears != null ? t('appliances.years', { count: a.ageYears }) : null].filter(Boolean).join(' · ')}
-                    </AppText>
-                    <AppText tone="muted">{a.problem}</AppText>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('appliances.remove', { name: nameOf(a.type) })}
-                    onPress={() => setAppliances(list.filter((x) => x.type !== a.type))}
-                    hitSlop={12}
-                    style={{ padding: 4 }}
-                  >
-                    <X color={colors.textMuted} size={20} />
-                  </Pressable>
-                </View>
-              </Panel>
-            ))}
-          </View>
-        </>
-      ) : null}
-
-      {showForm ? (
-        <>
-          <SectionTitle>{t('appliances.pickType')}</SectionTitle>
-          {!types ? (
-            loadFailed ? (
-              <Button variant="secondary" label={t('common.retry')} onPress={load} />
-            ) : (
-              <ActivityIndicator color={colors.primary} />
-            )
-          ) : (
-            <View accessibilityRole="radiogroup" style={[styles.wrap, { gap: spacing.sm }]}>
-              {types
-                .filter((x) => !taken.has(x.code))
-                .map((x) => {
-                  const on = type === x.code;
-                  const open = !covered || covered.includes(x.code);
+      {!types ? (
+        loadFailed ? (
+          <Button variant="secondary" label={t('common.retry')} onPress={load} />
+        ) : (
+          <ActivityIndicator color={colors.primary} />
+        )
+      ) : (
+        <View style={{ gap: spacing.md }}>
+          {shown.map((x) => {
+            const open = !covered || covered.includes(x.code);
+            const chosen = list.find((a) => a.type === x.code)?.fault;
+            return (
+              <View key={x.code} style={{ gap: spacing.md }}>
+                {faultsOf(x.code).map((f) => {
+                  const on = chosen === f.code;
+                  const name = getLocalizedText(f.name, language);
                   return (
-                    <Pressable
-                      key={x.code}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: on, disabled: !open }}
-                      disabled={!open}
-                      onPress={() => setType(x.code)}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        {
-                          borderRadius: radius.pill,
-                          paddingHorizontal: spacing.lg,
-                          opacity: open ? 1 : 0.5,
-                          borderColor: on ? colors.primary : colors.border,
-                          backgroundColor: on ? colors.primary : pressed ? colors.primarySoft : colors.surface,
-                        },
-                      ]}
-                    >
-                      <AppText variant="label" style={{ color: on ? colors.onPrimary : colors.text }}>
-                        {getLocalizedText(x.name, language)}
-                      </AppText>
-                      {!open ? (
-                        <AppText variant="caption" tone="muted">
-                          {t('appliances.noExpert')}
-                        </AppText>
-                      ) : null}
-                    </Pressable>
+                    <ServiceRow
+                      key={f.code}
+                      trade="appliances"
+                      code={f.code}
+                      artKind={APPLIANCE_ART[x.code] ?? 'appliances'}
+                      name={name}
+                      unit={open ? t('appliances.startingPrice') : t('appliances.noExpert')}
+                      pricePaise={f.pricePaise}
+                      selected={on}
+                      action={
+                        open ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
+                            accessibilityLabel={`${on ? t('appliances.added') : t('book.services.add')}: ${name}`}
+                            disabled={!on && limitReached}
+                            onPress={() => toggle(x.code, f.code)}
+                            style={[styles.add, { backgroundColor: on ? colors.primarySoft : colors.primary, borderColor: colors.primary, opacity: !on && limitReached ? 0.5 : 1 }]}
+                          >
+                            {on ? <Check color={colors.primary} size={16} /> : null}
+                            <AppText variant="label" style={{ color: on ? colors.primaryText : colors.onPrimary }}>
+                              {on ? t('appliances.added') : t('book.services.add')}
+                            </AppText>
+                          </Pressable>
+                        ) : null
+                      }
+                    />
                   );
                 })}
-            </View>
-          )}
-          {someNotCovered ? (
-            <AppText variant="caption" tone="muted" style={{ marginTop: spacing.sm }}>
-              {t('appliances.noExpertBody')}
-            </AppText>
-          ) : null}
-
-          {type ? (
-            <Panel style={{ marginTop: spacing.lg }}>
-              <View style={{ gap: spacing.md }}>
-                <TextField label={t('appliances.brand')} value={brand} onChangeText={setBrand} maxLength={40} />
-                <TextField
-                  label={t('appliances.age')}
-                  value={age}
-                  onChangeText={(v) => setAge(v.replace(/[^0-9]/g, '').slice(0, 2))}
-                  keyboardType="number-pad"
-                />
-                <TextField
-                  label={t('appliances.problem')}
-                  placeholder={t('appliances.problemHint')}
-                  value={problem}
-                  onChangeText={setProblem}
-                  multiline
-                  maxLength={300}
-                  textAlignVertical="top"
-                />
-                <Button variant="secondary" label={t('appliances.save')} disabled={!canSave} onPress={save} />
               </View>
-            </Panel>
-          ) : null}
-        </>
-      ) : list.length >= MAX_APPLIANCES ? (
-        <AppText variant="caption" tone="muted" style={{ marginTop: spacing.md }}>
-          {t('appliances.limit')}
-        </AppText>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setAdding(true)}
-          style={[styles.row, { gap: spacing.sm, marginTop: spacing.lg, padding: spacing.md }]}
-        >
-          <Plus color={colors.primary} size={20} />
-          <AppText variant="bodyStrong" tone="primary">
-            {t('appliances.add')}
-          </AppText>
-        </Pressable>
+            );
+          })}
+        </View>
       )}
 
-      <SectionTitle>{t('appliances.howTitle')}</SectionTitle>
-      <View style={{ gap: spacing.sm }}>
-        <AppText tone="muted">{t('appliances.how1')}</AppText>
-        <AppText tone="muted">{t('appliances.how2', { fee: formatRupees(VISIT_FEE_PAISE) })}</AppText>
-        <AppText tone="muted">{t('appliances.how3')}</AppText>
-      </View>
+      {types ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('book.services.inspectionTitle')}
+          onPress={describe}
+          style={({ pressed }) => [
+            styles.card,
+            { gap: spacing.md, marginTop: spacing.xl, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.ink, opacity: pressed ? 0.9 : 1 },
+          ]}
+        >
+          <View style={[styles.icon, { borderRadius: radius.md, backgroundColor: colors.overlay }]}>
+            <Stethoscope color={colors.onInk} size={20} />
+          </View>
+          <View style={{ flex: 1, gap: spacing.xs }}>
+            <AppText variant="bodyStrong" accessibilityRole="header" style={{ color: colors.onInk }}>
+              {t('book.services.inspectionTitle')}
+            </AppText>
+            <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+              {diagnosis ? t('book.services.inspectionBody', { fee: formatRupees(diagnosis.pricePaise) }) : t('book.services.inspectionBodyFree')}
+            </AppText>
+          </View>
+          <ChevronRight color={colors.onInk} size={20} />
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center' },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { borderWidth: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', gap: 2, paddingVertical: 6 },
+  card: { flexDirection: 'row', alignItems: 'center' },
+  icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44, minWidth: 84, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1 },
 });

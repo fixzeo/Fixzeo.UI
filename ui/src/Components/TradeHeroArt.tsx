@@ -6,9 +6,9 @@ import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { useReduceMotion } from './useReduceMotion';
 
 const USE_NATIVE = Platform.OS !== 'web';
-const BOX_W = 156;
-const BOX_H = 144;
-const DISC = 118;
+const BOX_W = 136;
+const BOX_H = 124;
+const DISC = 100;
 
 type ParticleShape = 'drop' | 'spark' | 'chip' | 'rain';
 

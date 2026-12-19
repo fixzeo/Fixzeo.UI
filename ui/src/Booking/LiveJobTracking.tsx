@@ -44,10 +44,25 @@ function Ring({ delay, size, color }: { delay: number; size: number; color: stri
   );
 }
 
+/** Pulsing rings around a search icon: the "looking for an expert" picture. */
+export function RadarPulse({ size = 200 }: { size?: number }) {
+  const { colors } = useTheme();
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Ring delay={0} size={size} color={colors.primary} />
+      <Ring delay={800} size={size} color={colors.primary} />
+      <Ring delay={1600} size={size} color={colors.primary} />
+      <View style={[styles.core, { backgroundColor: colors.primary }]}>
+        <Search color={colors.onPrimary} size={34} />
+      </View>
+    </View>
+  );
+}
+
 /** "Searching" radar while the request waits for an expert to accept. */
 export function ExpertSearchRadar({ live }: { live: LiveStatus }) {
   const { t } = useTranslation();
-  const { colors, spacing } = useTheme();
+  const { spacing } = useTheme();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -58,14 +73,7 @@ export function ExpertSearchRadar({ live }: { live: LiveStatus }) {
 
   return (
     <Animated.View entering={FadeIn} style={{ alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.lg }}>
-      <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Ring delay={0} size={size} color={colors.primary} />
-        <Ring delay={800} size={size} color={colors.primary} />
-        <Ring delay={1600} size={size} color={colors.primary} />
-        <View style={[styles.core, { backgroundColor: colors.primary }]}>
-          <Search color={colors.onPrimary} size={34} />
-        </View>
-      </View>
+      <RadarPulse size={size} />
       <View style={{ gap: spacing.xs, alignItems: 'center' }}>
         <AppText variant="heading" align="center" accessibilityLiveRegion="polite">
           {t('live.searchingTitle')}

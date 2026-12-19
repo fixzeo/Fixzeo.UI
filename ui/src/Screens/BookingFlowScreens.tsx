@@ -1,4 +1,4 @@
-import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type ApplianceType, type CasePhotoInput, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
 import {
   type BookableTrade,
   formatRelativeDay,
@@ -12,23 +12,24 @@ import {
   TradeIcon,
   translateHomeLabel,
   useBookingDraft,
-  useTradeTint,
 } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus, type Trade } from '@fixzeo/shared';
+import { CUSTOMER_SLOT_DAYS_AHEAD, formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus, type Trade } from '@fixzeo/shared';
 import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { Check, Sparkles, ChevronRight, Clock, House, MapPin, MessageSquareText, Pencil, Repeat, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RadarPulse } from '../Booking/LiveJobTracking';
 import { PhotoPicker } from '../Booking/BookingPhotos';
 import { getPreferredPro, setPreferredPro } from '../Booking/PreferredPro';
 import { ServicePicture } from '../Components/ServicePicture';
+import { ServiceRow } from '../Components/ServiceRow';
 import { IconBadge, PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
-import { TradeHeroArt } from '../Components/TradeHeroArt';
+import { TradeHero } from '../Components/TradeHero';
 
 function LoadState({ loading, error, onRetry }: { loading: boolean; error: unknown; onRetry: () => void }) {
   const { t } = useTranslation();
@@ -54,10 +55,14 @@ export function QuickFixItemsScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { spacing, colors, radius, shadows } = useTheme();
-  const { draft, catalog, loading, error, reload, startQuickFix, startProblem, setQuantity, setDescription, lines, total, meetsMinimum } =
-    useBookingDraft();
-  // Category chip: 'all', a category code, or INSPECTION for the after-inspection price list.
-  const [filter, setFilter] = useState('all');
+  const { draft, catalog, loading, error, reload, startQuickFix, startProblem, setQuantity, lines, total, meetsMinimum } = useBookingDraft();
+  // The category chip that matches what is on screen. Tapping a chip scrolls to its section.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const chipsRef = useRef<ScrollViewInstance>(null);
+  const bodyTop = useRef(0);
+  const sectionTop = useRef<Record<string, number>>({});
+  const chipLeft = useRef<Record<string, number>>({});
 
   // Opened from a link, after a reload or on coming back: make sure the draft is for this trade.
   // Runs when this screen comes to the front, not on every draft change, so it never undoes an
@@ -75,26 +80,34 @@ export function QuickFixItemsScreen() {
   if (!validTrade) return null;
   const services = groups.flatMap((g) => g.services);
   const diagnosis = catalog.find((s) => s.trade === validTrade && s.jobType === 'diagnose_and_fix');
-  const chips = [
-    { key: 'all', label: t('book.services.all') },
-    ...(groups.length > 1 ? groups.map((g) => ({ key: g.key, label: g.name ? getLocalizedText(g.name, language) : t('book.services.listTitle') })) : []),
-    ...(afterInspection.length ? [{ key: INSPECTION, label: t('book.services.inspectionChip') }] : []),
-  ];
-  const active = chips.some((c) => c.key === filter) ? filter : 'all';
-  const shownGroups = active === 'all' ? groups : groups.filter((g) => g.key === active);
-  const showInspection = afterInspection.length > 0 && (active === 'all' || active === INSPECTION);
-  const bookInspection = (s?: CatalogService) => {
+  const chips = groups.length > 1 ? groups.map((g) => ({ key: g.key, label: g.name ? getLocalizedText(g.name, language) : t('book.services.listTitle') })) : [];
+  const active = chips.some((c) => c.key === activeKey) ? activeKey : (chips[0]?.key ?? null);
+  const setActive = (key: string) => {
+    setActiveKey(key);
+    chipsRef.current?.scrollTo({ x: Math.max(0, (chipLeft.current[key] ?? 0) - spacing.lg), animated: true });
+  };
+  const jumpTo = (key: string) => {
+    setActive(key);
+    scrollRef.current?.scrollTo({ y: Math.max(0, bodyTop.current + (sectionTop.current[key] ?? 0) - CHIP_BAR_HEIGHT - spacing.sm), animated: true });
+  };
+  // Follow the scroll: the chip of the last section whose top has reached the chip bar is the active one.
+  const onScroll = (y: number) => {
+    const line = y + CHIP_BAR_HEIGHT + spacing.xl;
+    let key = chips[0]?.key;
+    for (const c of chips) {
+      if (bodyTop.current + (sectionTop.current[c.key] ?? Infinity) <= line) key = c.key;
+    }
+    if (key && key !== active) setActive(key);
+  };
+  const showInspection = afterInspection.length > 0;
+  const bookInspection = () => {
     startProblem(validTrade);
-    if (s) setDescription(t('book.services.inspectionNeed', { name: getLocalizedText(s.name, language) }));
     router.push('/book/problem');
   };
   const count = lines.reduce((n, l) => n + l.quantity, 0);
   const progress = Math.min(1, (total ?? 0) / MIN_BOOKING_PAISE);
 
-  return (
-    <Screen
-      hero={<TradeHero trade={validTrade} fromPrice={services.length ? formatRupees(Math.min(...services.map((s) => s.pricePaise))) : null} />}
-      footer={
+  const footer =
         count > 0 ? (
           <View style={{ gap: spacing.md }}>
             {!meetsMinimum ? (
@@ -121,218 +134,172 @@ export function QuickFixItemsScreen() {
               </View>
             </View>
           </View>
-        ) : undefined
-      }
-    >
-      <View>
-        <LoadState loading={loading} error={error} onRetry={reload} />
-        {!loading && !error && services.length === 0 ? (
-          <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
-            <AppText tone="muted">{t('book.services.empty')}</AppText>
-            {/* Nothing to pick: offer the way forward instead of a dead end. */}
-            <Button
-              variant="secondary"
-              label={t('home.problemCta')}
-              onPress={() => {
-                startProblem(validTrade);
-                router.push('/book/problem');
-              }}
-            />
+        ) : undefined;
+
+  return (
+    <SafeAreaView edges={['bottom']} style={[styles.page, { backgroundColor: colors.surface }]}>
+      <ScrollView
+        ref={scrollRef}
+        stickyHeaderIndices={chips.length ? [1] : []}
+        scrollEventThrottle={32}
+        onScroll={(e) => onScroll(e.nativeEvent.contentOffset.y)}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.xl }}
+      >
+        <TradeHero trade={validTrade} fromPrice={services.length ? formatRupees(Math.min(...services.map((sv) => sv.pricePaise))) : null} />
+        {chips.length ? (
+          <View style={[styles.chipBar, { height: CHIP_BAR_HEIGHT, backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+            <ScrollView
+              ref={chipsRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: spacing.xl, paddingHorizontal: spacing.lg }}
+            >
+              {chips.map((c) => {
+                const on = c.key === active;
+                return (
+                  <Pressable
+                    key={c.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    onLayout={(e) => {
+                      chipLeft.current[c.key] = e.nativeEvent.layout.x;
+                    }}
+                    onPress={() => jumpTo(c.key)}
+                    style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <AppText variant={on ? 'bodyStrong' : 'body'} style={{ color: on ? colors.primaryText : colors.textMuted }}>
+                      {c.label}
+                    </AppText>
+                    <View style={[styles.tabLine, { backgroundColor: on ? colors.warm : 'transparent' }]} />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         ) : null}
-      </View>
-
-      {chips.length > 1 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={{ flexGrow: 0, marginHorizontal: -spacing.lg, marginTop: spacing.lg }}
-          contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}
+        <View
+          onLayout={(e) => {
+            bodyTop.current = e.nativeEvent.layout.y;
+          }}
+          style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}
         >
-          {chips.map((c) => {
-            const on = c.key === active;
-            return (
-              <Pressable
-                key={c.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => setFilter(c.key)}
-                style={({ pressed }) => [
-                  styles.chip,
-                  {
-                    borderRadius: radius.pill,
-                    borderColor: on ? colors.primary : colors.border,
-                    backgroundColor: on ? colors.primary : pressed ? colors.primarySoft : colors.surface,
-                  },
-                ]}
-              >
-                <AppText variant="label" style={{ color: on ? colors.onPrimary : colors.text, fontSize: 13, lineHeight: 18 }}>
-                  {c.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-
-      {shownGroups.map((g) => (
-        <View key={g.key} style={{ gap: spacing.md, marginTop: spacing.xl }}>
-          <View style={[styles.rowBetween, { gap: spacing.md }]}>
-            <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
-              {g.name ? getLocalizedText(g.name, language) : t('book.services.listTitle')}
-            </AppText>
-            <View style={{ backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 2 }}>
-              <AppText variant="label" tone="primary">
-                {t('book.services.count', { count: g.services.length })}
-              </AppText>
-            </View>
+          <View>
+            <LoadState loading={loading} error={error} onRetry={reload} />
+            {!loading && !error && services.length === 0 ? (
+              <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
+                <AppText tone="muted">{t('book.services.empty')}</AppText>
+                {/* Nothing to pick: offer the way forward instead of a dead end. */}
+                <Button
+                  variant="secondary"
+                  label={t('home.problemCta')}
+                  onPress={() => {
+                    startProblem(validTrade);
+                    router.push('/book/problem');
+                  }}
+                />
+              </View>
+            ) : null}
           </View>
-          {g.services.map((s) => {
-            const name = getLocalizedText(s.name, language);
-            const quantity = draft.quantities[s.id] ?? 0;
-            return (
-              <View
-                key={s.id}
-                style={[
-                  styles.row,
-                  {
-                    gap: spacing.md,
-                    padding: spacing.md,
-                    borderRadius: radius.xl,
-                    borderWidth: quantity > 0 ? 1.5 : 0,
-                    borderColor: colors.primary,
-                    backgroundColor: quantity > 0 ? colors.accentSoft : colors.surface,
-                    boxShadow: shadows.card,
-                    alignItems: 'flex-start',
-                  },
-                ]}
-              >
-                <TintTile code={s.code} trade={s.trade} />
-                <View style={{ flex: 1, gap: 2, paddingTop: 2 }}>
-                  <AppText variant="bodyStrong" numberOfLines={2}>
-                    {name}
+
+          {groups.map((g) => (
+            <View
+              key={g.key}
+              onLayout={(e) => {
+                sectionTop.current[g.key] = e.nativeEvent.layout.y;
+              }}
+              style={{ gap: spacing.md, marginTop: spacing.xl }}
+            >
+              <View style={[styles.rowBetween, { gap: spacing.md }]}>
+                <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+                  {g.name ? getLocalizedText(g.name, language) : t('book.services.listTitle')}
+                </AppText>
+                <View style={{ backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: 2 }}>
+                  <AppText variant="label" tone="primary">
+                    {t('book.services.count', { count: g.services.length })}
                   </AppText>
-                  {s.unit ? (
-                    <AppText variant="caption" tone="muted">
-                      {getLocalizedText(s.unit, language)}
-                    </AppText>
-                  ) : (
-                    <View style={[styles.row, { gap: 4 }]}>
-                      <Check color={colors.success} size={14} />
-                      <AppText variant="label" tone="success">
-                        {t('book.services.fixedPrice')}
-                      </AppText>
-                    </View>
-                  )}
-                  <AppText variant="number" style={{ fontSize: 18, lineHeight: 24, marginTop: spacing.xs }}>
-                    {formatRupees(s.pricePaise)}
-                  </AppText>
-                </View>
-                <View style={{ alignSelf: 'center' }}>
-                  <QuantityStepper name={name} quantity={quantity} onChange={(q) => setQuantity(s.id, q)} />
                 </View>
               </View>
-            );
-          })}
-        </View>
-      ))}
-
-      {showInspection ? (
-        <View style={{ gap: spacing.md, marginTop: spacing.xl }}>
-          <View style={[styles.row, { gap: spacing.md, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.ink, alignItems: 'flex-start' }]}>
-            <View style={[styles.square, { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.overlay }]}>
-              <Stethoscope color={colors.onInk} size={20} />
+              {g.services.map((s) => {
+                const name = getLocalizedText(s.name, language);
+                const quantity = draft.quantities[s.id] ?? 0;
+                return (
+                  <ServiceRow
+                    key={s.id}
+                    trade={s.trade}
+                    code={s.code}
+                    name={name}
+                    unit={s.unit ? getLocalizedText(s.unit, language) : null}
+                    pricePaise={s.pricePaise}
+                    selected={quantity > 0}
+                    action={<QuantityStepper name={name} quantity={quantity} onChange={(q) => setQuantity(s.id, q)} />}
+                  />
+                );
+              })}
             </View>
-            <View style={{ flex: 1, gap: spacing.xs }}>
-              <AppText variant="bodyStrong" accessibilityRole="header" style={{ color: colors.onInk }}>
-                {t('book.services.inspectionTitle')}
-              </AppText>
-              <AppText variant="caption" style={{ color: colors.onInkMuted }}>
-                {diagnosis
-                  ? t('book.services.inspectionBody', { fee: formatRupees(diagnosis.pricePaise) })
-                  : t('book.services.inspectionBodyFree')}
-              </AppText>
-            </View>
-          </View>
-          <View style={{ borderRadius: radius.xl, backgroundColor: colors.surface, overflow: 'hidden', boxShadow: shadows.card }}>
-            {afterInspection.map((s, i) => {
-              const name = getLocalizedText(s.name, language);
-              const price = formatRupees(s.pricePaise);
-              return (
-                <Pressable
-                  key={s.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('book.services.inspectionHint', { name, price })}
-                  onPress={() => bookInspection(s)}
-                  style={({ pressed }) => [
-                    styles.row,
-                    {
-                      gap: spacing.md,
-                      paddingHorizontal: spacing.md,
-                      paddingVertical: spacing.md,
-                      alignItems: 'flex-start',
-                      borderTopWidth: i ? 1 : 0,
-                      borderTopColor: colors.border,
-                      backgroundColor: pressed ? colors.primarySoft : 'transparent',
-                    },
-                  ]}
-                >
-                  <ServicePicture code={s.code} trade={s.trade} artSize={46} style={{ width: 48, height: 48, borderRadius: radius.md }} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <AppText variant="bodyStrong" numberOfLines={2}>
-                      {name}
-                    </AppText>
-                    {s.description ? (
-                      <AppText variant="caption" tone="muted" numberOfLines={3}>
-                        {getLocalizedText(s.description, language)}
-                      </AppText>
-                    ) : null}
-                    {s.surveyFirst ? (
-                      <AppText variant="label" tone="primary">
-                        {t('book.services.surveyFirst')}
-                      </AppText>
-                    ) : null}
-                  </View>
-                  <AppText variant="number" style={{ fontSize: 15, lineHeight: 22 }}>
-                    {s.surveyFirst ? t('book.services.fromPrice', { price }) : price}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Button variant="secondary" label={diagnosis ? `${t('book.services.inspectionBook')} · ${formatRupees(diagnosis.pricePaise)}` : t('book.services.inspectionBook')} onPress={() => bookInspection()} />
-        </View>
-      ) : null}
+          ))}
 
-      {!loading && !error && !showInspection ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('book.services.notSure')}
-          onPress={() => bookInspection()}
-          style={({ pressed }) => [
-            styles.row,
-            { gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: pressed ? colors.primarySoft : colors.accentSoft },
-          ]}
-        >
-          <View style={[styles.square, { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.surface }]}>
-            <Stethoscope color={colors.primary} size={22} />
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="bodyStrong">{t('book.services.notSure')}</AppText>
-            <AppText variant="caption" tone="muted">
-              {diagnosis
-                ? t('book.services.notSureBody', { name: `${getLocalizedText(diagnosis.name, language)} (${formatRupees(diagnosis.pricePaise)})` })
-                : t('book.services.notSureBodyFree')}
-            </AppText>
-          </View>
-          <ChevronRight color={colors.primary} size={20} />
-        </Pressable>
+          {showInspection ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('book.services.inspectionTitle')}
+              onPress={bookInspection}
+              style={({ pressed }) => [
+                styles.row,
+                { gap: spacing.md, marginTop: spacing.xl, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.ink, alignItems: 'center', opacity: pressed ? 0.9 : 1 },
+              ]}
+            >
+              <View style={[styles.square, { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.overlay }]}>
+                <Stethoscope color={colors.onInk} size={20} />
+              </View>
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <AppText variant="bodyStrong" accessibilityRole="header" style={{ color: colors.onInk }}>
+                  {t('book.services.inspectionTitle')}
+                </AppText>
+                <AppText variant="caption" style={{ color: colors.onInkMuted }}>
+                  {diagnosis ? t('book.services.inspectionBody', { fee: formatRupees(diagnosis.pricePaise) }) : t('book.services.inspectionBodyFree')}
+                </AppText>
+              </View>
+              <ChevronRight color={colors.onInk} size={20} />
+            </Pressable>
+          ) : null}
+
+          {!loading && !error && !showInspection ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('book.services.notSure')}
+              onPress={() => bookInspection()}
+              style={({ pressed }) => [
+                styles.row,
+                { gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: pressed ? colors.primarySoft : colors.accentSoft },
+              ]}
+            >
+              <View style={[styles.square, { width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.surface }]}>
+                <Stethoscope color={colors.primary} size={22} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText variant="bodyStrong">{t('book.services.notSure')}</AppText>
+                <AppText variant="caption" tone="muted">
+                  {diagnosis
+                    ? t('book.services.notSureBody', { name: `${getLocalizedText(diagnosis.name, language)} (${formatRupees(diagnosis.pricePaise)})` })
+                    : t('book.services.notSureBodyFree')}
+                </AppText>
+              </View>
+              <ChevronRight color={colors.primary} size={20} />
+            </Pressable>
+          ) : null}
+        </View>
+      </ScrollView>
+      {footer ? (
+        <View style={{ paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.md, backgroundColor: colors.surface, boxShadow: shadows.raised }}>{footer}</View>
       ) : null}
-    </Screen>
+    </SafeAreaView>
   );
 }
 
-const INSPECTION = '__inspection';
+
+/** Height of the sticky category bar. */
+const CHIP_BAR_HEIGHT = 56;
 
 /** Services split by catalogue category, in catalogue order (services without one form a single group). */
 function groupByCategory(services: CatalogService[]) {
@@ -349,68 +316,6 @@ function groupByCategory(services: CatalogService[]) {
   return groups.sort((a, b) => a.sort - b.sort);
 }
 
-/**
- * The trade's banner: a full-width block in the trade's own light tint from the very top of the
- * screen (under the status bar) with the back arrow, the trade name and price promise, and the
- * trade's animated picture. The tint is light in both themes, so its text is always dark navy.
- */
-function TradeHero({ trade, fromPrice }: { trade: BookableTrade; fromPrice: string | null }) {
-  const { t } = useTranslation();
-  const { colors, spacing, radius, typography, isDark } = useTheme();
-  const tint = useTradeTint(trade);
-  const ink = colors.night;
-
-  // Dark status bar text on the light block while this screen is in front.
-  useFocusEffect(
-    useCallback(() => {
-      setStatusBarStyle('dark');
-      return () => setStatusBarStyle(isDark ? 'light' : 'dark');
-    }, [isDark]),
-  );
-
-  return (
-    <View style={[styles.hero, { backgroundColor: tint.bg, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl }]}>
-      {/* Decorative shapes */}
-      <View style={[styles.blob, styles.blobSoft, { width: 220, height: 220, right: -70, top: -50, backgroundColor: tint.fg }]} />
-      <View style={[styles.blob, styles.blobSoft, { width: 110, height: 110, left: -40, bottom: -50, backgroundColor: tint.fg }]} />
-      <View style={[styles.dots, { right: spacing.lg, bottom: 8 }]}>
-        {Array.from({ length: 12 }).map((_, i) => (
-          <View key={i} style={[styles.dot, { backgroundColor: tint.fg }]} />
-        ))}
-      </View>
-
-      <SafeAreaView edges={['top']} style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.xl }}>
-        <TopBar back color={ink} />
-        <View style={[styles.row, { gap: spacing.sm }]}>
-          <View style={{ flex: 1, gap: spacing.sm }}>
-            {fromPrice ? (
-              <View style={[styles.heroPill, { borderRadius: radius.pill, backgroundColor: colors.onInk }]}>
-                <Sparkles color={tint.fg} size={12} />
-                <AppText variant="label" style={{ color: tint.fg, fontSize: 11, lineHeight: 14 }}>
-                  {t('home.fromPrice', { price: fromPrice })}
-                </AppText>
-              </View>
-            ) : null}
-            <AppText variant="title" accessibilityRole="header" style={{ color: ink, fontSize: 30, lineHeight: 36 }}>
-              {t(`trades.${trade}`)}
-            </AppText>
-            <AppText variant="caption" style={{ color: ink, fontFamily: typography.label.fontFamily }}>
-              {t('book.services.subtitle')}
-            </AppText>
-          </View>
-          <TradeHeroArt trade={trade} />
-        </View>
-      </SafeAreaView>
-    </View>
-  );
-}
-
-/** Square service picture: its photo, or its drawing on a neutral grey card. */
-function TintTile({ code, trade }: { code: string; trade: Trade }) {
-  const { radius } = useTheme();
-  return <ServicePicture code={code} trade={trade} artSize={72} style={{ width: 80, height: 80, borderRadius: radius.lg }} />;
-}
-
 // ---------------------------------------------------------------------------
 // /book/problem: describe the problem, book an inspection visit
 // ---------------------------------------------------------------------------
@@ -419,7 +324,7 @@ export function DescribeProblemScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { spacing, colors } = useTheme();
-  const { draft, trades, catalog, setTrade, setDescription, diagnosisService, startProblem, startWithService } = useBookingDraft();
+  const { draft, trades, catalog, setTrade, setDescription, diagnosisService, startProblem } = useBookingDraft();
   const description = draft.description;
   const ready = !!draft.trade && description.trim().length >= 10;
   // Suggestions from the customer's own words (only trades the app currently shows).
@@ -441,7 +346,7 @@ export function DescribeProblemScreen() {
     ? t('book.problem.needTrade')
     : left > 0
       ? t('book.problem.needMore', { count: left })
-      : match && !match.needsInspection && match.suggestions.some((sv) => sv.jobType === 'quick_fix')
+      : match && match.suggestions.length > 0
         ? t('book.problem.suggestBelow')
         : null;
 
@@ -463,7 +368,7 @@ export function DescribeProblemScreen() {
 
       <SectionTitle>{t('book.problem.tradeLabel')}</SectionTitle>
       <View accessibilityRole="radiogroup" style={[styles.wrap, { gap: spacing.sm, marginBottom: spacing.xl }]}>
-        {trades.filter((trade) => trade !== 'appliances').map((trade) => {
+        {trades.map((trade) => {
           const selected = draft.trade === trade;
           return (
             <Panel
@@ -551,16 +456,6 @@ export function DescribeProblemScreen() {
                   {s.jobType === 'quick_fix' ? formatRupees(s.pricePaise) : t('book.problem.afterVisit', { price: formatRupees(s.pricePaise) })}
                 </AppText>
               </View>
-              {s.jobType === 'quick_fix' && !match.needsInspection ? (
-                <Button
-                  variant="secondary"
-                  label={t('book.problem.book')}
-                  onPress={() => {
-                    startWithService(match.trade, s.id);
-                    router.push({ pathname: '/book/[trade]', params: { trade: match.trade } });
-                  }}
-                />
-              ) : null}
             </View>
           ))}
         </Panel>
@@ -583,9 +478,11 @@ export function DescribeProblemScreen() {
 /** Bookings that count towards the open-bookings limit (book_case() on the server). */
 const OPEN_LIMIT_STATUSES: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled', 'in_progress'];
 const MAX_OPEN_BOOKINGS = 5;
+/** The "finding an expert" screen stays at least this long, so it reads as a real search, not a flash. */
+const SEARCH_MIN_MS = 2500;
 
 // ---------------------------------------------------------------------------
-// /book/slot: when? Now (quick fix only), tomorrow, or another date
+// /book/slot: when? Now first (quick fix only), or a slot today or tomorrow
 // ---------------------------------------------------------------------------
 /** 'now', or the IST date (YYYY-MM-DD) whose slots are shown. */
 type TimingChoice = 'now' | string;
@@ -597,25 +494,36 @@ export function ChooseTimeScreen() {
   const client = useBookingClient();
   const { draft, home, loading, setSlot, setNow } = useBookingDraft();
   // Computed once per visit, so the lists do not shift while choosing.
-  const [days] = useState(() => getBookableSlotDays());
+  const [days] = useState(() => getBookableSlotDays(new Date(), CUSTOMER_SLOT_DAYS_AHEAD));
   const openDays = days.filter((d) => d.slots.some((s) => s.available));
 
-  // Is the address served, and can an expert come now? Checked once per visit. If the check
-  // itself fails (offline), booking still checks again on the server.
+  // Is the address served, and is an expert free near it right now? Asked once per visit and again on "Try
+  // again", behind a short "searching" screen so the customer sees the instant option being looked for. If
+  // the check itself fails (offline), booking still checks again on the server.
   const [availability, setAvailability] = useState<NowAvailability | null>(null);
   const homeId = home?.id;
   const trade = draft.trade;
+  // Only a quick fix can be instant, and a customer coming back with a slot already chosen keeps it.
+  const wantsSearch = draft.mode === 'quick' && !draft.slotStart;
+  const [searching, setSearching] = useState(wantsSearch);
+  const [searchRound, setSearchRound] = useState(0);
   useEffect(() => {
-    if (!homeId || !trade) return;
+    if (!homeId || !trade || !searching) return;
     let live = true;
+    const minimum = new Promise<void>((resolve) => setTimeout(resolve, SEARCH_MIN_MS));
     client
       .nowAvailability(homeId, trade)
-      .then((a) => live && setAvailability(a))
-      .catch(() => live && setAvailability('available'));
+      .catch((): NowAvailability => 'available')
+      .then(async (a) => {
+        await minimum;
+        if (!live) return;
+        setAvailability(a);
+        setSearching(false);
+      });
     return () => {
       live = false;
     };
-  }, [client, homeId, trade]);
+  }, [client, homeId, trade, searching, searchRound]);
   // Five open bookings is the limit: say so here, before the customer picks a time and checks out.
   const [tooManyOpen, setTooManyOpen] = useState(false);
   useEffect(() => {
@@ -633,19 +541,29 @@ export function ChooseTimeScreen() {
   const canNow = draft.mode === 'quick' && !noArea;
 
   const slotDate = draft.slotStart ? toIstDateString(new Date(draft.slotStart)) : null;
-  // Open on the first day with a free slot, so times show at once instead of an empty page.
-  const [picked, setPicked] = useState<TimingChoice | null>(() => (draft.when === 'now' && canNow ? 'now' : (slotDate ?? openDays[0]?.date ?? null)));
-  // "Now" turned out to be impossible: show nothing picked so a time slot is chosen instead.
-  const choice = nowOff && picked === 'now' ? null : picked;
+  // Instant and the time slots are on the page together. Instant is the first choice when an expert is free;
+  // otherwise (or if the customer already chose a slot) the day with a free slot is open.
+  const [picked, setPicked] = useState<TimingChoice | null>(null);
+  const choice: TimingChoice | null = picked ?? (canNow && !nowOff && !draft.slotStart ? 'now' : (slotDate ?? openDays[0]?.date ?? null));
+  const instantSelected = choice === 'now' && canNow && !nowOff;
+  const activeDay = choice && choice !== 'now' ? days.find((d) => d.date === choice) : (days.find((d) => d.date === (slotDate ?? openDays[0]?.date)) ?? undefined);
+  const ready = !noArea && ((instantSelected && draft.when === 'now') || (!!activeDay && activeDay.slots.some((s) => s.available && s.start === draft.slotStart)));
 
-  const activeDay = choice && choice !== 'now' ? days.find((d) => d.date === choice) : undefined;
-  const ready = !noArea && ((choice === 'now' && draft.when === 'now' && !nowOff) || (!!activeDay && activeDay.slots.some((s) => s.available && s.start === draft.slotStart)));
+  // Instant is the first choice: select it for the customer as soon as an expert is found.
+  useEffect(() => {
+    if (instantSelected && draft.when !== 'now') setNow();
+  }, [instantSelected, draft.when, setNow]);
 
   const pick = (c: TimingChoice) => {
     setPicked(c);
     if (c === 'now') setNow();
   };
-  const weekdays = t('dates.weekdays').split(',');
+  const retrySearch = () => {
+    setPicked(null);
+    setAvailability(null);
+    setSearching(true);
+    setSearchRound((n) => n + 1);
+  };
   const months = t('dates.months').split(',');
 
   // No address yet (customers add it when they first book): ask for it before showing times, since
@@ -667,6 +585,27 @@ export function ChooseTimeScreen() {
             <AppText tone="muted">{t('book.address.body')}</AppText>
           </View>
         )}
+      </Screen>
+    );
+  }
+
+  if (searching) {
+    return (
+      <Screen
+        footer={<Button variant="secondary" size="large" label={t('timing.searchSkip')} onPress={() => setSearching(false)} />}
+      >
+        <TopBar back />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingVertical: spacing.xl * 2 }}>
+          <RadarPulse size={220} />
+          <View style={{ gap: spacing.xs, alignItems: 'center' }}>
+            <AppText variant="heading" align="center" accessibilityLiveRegion="polite">
+              {t('timing.searchTitle')}
+            </AppText>
+            <AppText tone="muted" align="center">
+              {t('timing.searchBody')}
+            </AppText>
+          </View>
+        </View>
       </Screen>
     );
   }
@@ -699,49 +638,45 @@ export function ChooseTimeScreen() {
         {t('timing.title')}
       </AppText>
 
-      {/* Dates: "Now" first (quick fixes only), then every day that still has a free slot */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        accessibilityRole="radiogroup"
-        style={{ marginHorizontal: -spacing.lg, marginTop: spacing.md, flexGrow: 0 }}
-        contentContainerStyle={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm, alignItems: 'flex-start' }}
-      >
-        {canNow ? (
-          <DateChip
-            selected={choice === 'now'}
-            onPress={() => pick('now')}
-            accessibilityLabel={`${t('timing.now')}. ${t('timing.nowBody')}`}
-            top={<Zap color={choice === 'now' ? colors.primary : colors.textMuted} size={14} />}
-            main={t('timing.now')}
-            badge={nowOff ? undefined : t('timing.nowBadge')}
+      {/* Instant (quick fixes only): the first choice, with the time slots below on the same page */}
+      {canNow ? (
+        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
+          <Pressable
+            accessibilityRole="radio"
+            accessibilityState={{ selected: instantSelected, disabled: nowOff }}
+            accessibilityLabel={`${t(nowOff ? 'timing.noneTitle' : 'timing.foundTitle')}. ${t('timing.nowLabel')}`}
             disabled={nowOff}
-          />
-        ) : null}
-        {openDays.map((d, i) => {
-          const date = new Date(`${d.date}T00:00:00Z`);
-          const offset = getDaysFromToday(d.date);
-          const dayName = offset === 0 ? t('book.slot.today') : offset === 1 ? t('book.slot.tomorrow') : (weekdays[date.getUTCDay()] ?? '').slice(0, 3);
-          // The month shows on the first date and wherever a new month starts.
-          const prev = openDays[i - 1];
-          const newMonth = i === 0 || (prev && new Date(`${prev.date}T00:00:00Z`).getUTCMonth() !== date.getUTCMonth());
-          return (
-            <DateChip
-              key={d.date}
-              selected={choice === d.date}
-              onPress={() => pick(d.date)}
-              accessibilityLabel={formatRelativeDay(d.date, t)}
-              top={
-                <AppText variant="caption" tone="muted">
-                  {dayName}
-                </AppText>
-              }
-              main={String(date.getUTCDate())}
-              sub={newMonth ? months[date.getUTCMonth()] : undefined}
-            />
-          );
-        })}
-      </ScrollView>
+            onPress={() => pick('now')}
+            style={[
+              styles.row,
+              {
+                gap: spacing.md,
+                padding: spacing.md,
+                borderRadius: radius.md,
+                borderWidth: 1.5,
+                borderColor: instantSelected ? colors.primary : colors.border,
+                backgroundColor: instantSelected ? colors.primarySoft : colors.surface,
+                opacity: nowOff ? 0.8 : 1,
+              },
+            ]}
+          >
+            <IconBadge icon={<Zap color={nowOff ? colors.textMuted : colors.onPrimary} size={20} />} size={44} tone={nowOff ? 'cream' : 'solid'} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="bodyStrong">{t(nowOff ? 'timing.noneTitle' : 'timing.foundTitle')}</AppText>
+              <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">
+                {!nowOff ? t('timing.foundBody') : availability === 'closed' ? t('book.errors.now_unavailable') : t('timing.noneBody')}
+              </AppText>
+            </View>
+            {instantSelected ? <Check color={colors.primary} size={22} /> : null}
+          </Pressable>
+          {nowOff ? <Button variant="secondary" label={t('timing.retry')} onPress={retrySearch} /> : null}
+          {instantSelected ? (
+            <AppText variant="caption" tone="muted">
+              {t('timing.nowNote')}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
 
       {noArea ? (
         <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md }]}>
@@ -750,34 +685,41 @@ export function ChooseTimeScreen() {
             {t('timing.noArea')}
           </AppText>
         </View>
-      ) : draft.mode === 'quick' && nowOff ? (
-        <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }]}>
-          <Zap color={colors.textMuted} size={18} />
-          <AppText variant="caption" tone="muted" style={{ flex: 1 }} accessibilityLiveRegion="polite">
-            {availability === 'closed' ? t('book.errors.now_unavailable') : t('timing.nowBusy')}
-          </AppText>
-        </View>
-      ) : null}
-
-      {choice === 'now' ? (
-        <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }]}>
-          <Zap color={colors.primary} size={18} />
-          <AppText variant="caption" tone="muted" style={{ flex: 1 }}>
-            {t('timing.nowNote')}
-          </AppText>
-        </View>
-      ) : null}
-
-      {activeDay ? (
-        <View style={{ marginTop: spacing.xl }}>
-          <View style={[styles.rowBetween, { gap: spacing.md, marginBottom: spacing.md }]}>
-            <AppText variant="heading" accessibilityRole="header">
-              {t('timing.chooseSlot')}
+      ) : (
+        <>
+          {/* Today or tomorrow: nothing later is offered */}
+          {canNow ? (
+            <AppText variant="heading" accessibilityRole="header" style={{ marginTop: spacing.xl }}>
+              {t('timing.orSlot')}
             </AppText>
-            <AppText variant="label" tone="muted">
-              {formatRelativeDay(activeDay.date, t)}
-            </AppText>
+          ) : null}
+          <View accessibilityRole="radiogroup" style={[styles.row, { gap: spacing.sm, marginTop: spacing.md }]}>
+            {openDays.map((d) => {
+              const date = new Date(`${d.date}T00:00:00Z`);
+              const offset = getDaysFromToday(d.date);
+              const dayName = offset === 0 ? t('book.slot.today') : t('book.slot.tomorrow');
+              return (
+                <DateChip
+                  key={d.date}
+                  selected={activeDay?.date === d.date && !instantSelected}
+                  onPress={() => pick(d.date)}
+                  accessibilityLabel={formatRelativeDay(d.date, t)}
+                  top={
+                    <AppText variant="caption" tone="muted">
+                      {dayName}
+                    </AppText>
+                  }
+                  main={String(date.getUTCDate())}
+                  sub={months[date.getUTCMonth()]}
+                />
+              );
+            })}
           </View>
+        </>
+      )}
+
+      {activeDay && !noArea ? (
+        <View style={{ marginTop: spacing.lg }}>
           <View accessibilityRole="radiogroup" style={[styles.wrap, { gap: spacing.sm }]}>
             {activeDay.slots.map((s) => {
               const selected = s.start === draft.slotStart;
@@ -788,7 +730,10 @@ export function ChooseTimeScreen() {
                   accessibilityState={{ selected, disabled: !s.available }}
                   accessibilityLabel={`${formatSlotHours(s.startHour)}${s.available ? '' : `, ${t('book.slot.full')}`}`}
                   disabled={!s.available}
-                  onPress={() => setSlot(s.start)}
+                  onPress={() => {
+                    setSlot(s.start);
+                    setPicked(activeDay.date);
+                  }}
                   style={({ pressed }) => [
                     styles.slot,
                     {
@@ -820,15 +765,13 @@ export function ChooseTimeScreen() {
   );
 }
 
-/** One date in the horizontal date strip: a small line on top (weekday or icon) and a bold value. */
+/** One day (today or tomorrow): a small weekday line on top, the date and the month. */
 function DateChip({
   selected,
   onPress,
   accessibilityLabel,
   top,
   main,
-  badge,
-  disabled,
   sub,
 }: {
   selected: boolean;
@@ -836,8 +779,6 @@ function DateChip({
   accessibilityLabel: string;
   top: React.ReactNode;
   main: string;
-  badge?: string;
-  disabled?: boolean;
   /** Small line under the value (the month). */
   sub?: string;
 }) {
@@ -845,14 +786,12 @@ function DateChip({
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected, disabled }}
+      accessibilityState={{ selected }}
       accessibilityLabel={accessibilityLabel}
-      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.dateChip,
         {
-          opacity: disabled ? 0.45 : 1,
           gap: 2,
           paddingHorizontal: spacing.md,
           borderRadius: radius.md,
@@ -862,13 +801,6 @@ function DateChip({
         },
       ]}
     >
-      {badge ? (
-        <View style={[styles.chipBadge, { backgroundColor: colors.primary, borderRadius: radius.sm }]}>
-          <AppText variant="label" tone="onPrimary" style={{ fontSize: 10, lineHeight: 13 }}>
-            {badge}
-          </AppText>
-        </View>
-      ) : null}
       {top}
       <AppText variant="bodyStrong" tone={selected ? 'primary' : 'default'} style={{ fontSize: 17 }}>
         {main}
@@ -891,7 +823,7 @@ export function ReviewBookingScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { spacing, colors, radius, shadows } = useTheme();
-  const { draft, homes, home, setHome, lines, diagnosisService, total, reset } = useBookingDraft();
+  const { draft, homes, home, setHome, lines, diagnosisService, total, reset, catalog } = useBookingDraft();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // One id per review visit: pressing Confirm twice, or retrying after a network error, never books twice.
@@ -902,24 +834,9 @@ export function ReviewBookingScreen() {
   const [photos, setPhotos] = useState<CasePhotoInput[]>([]);
 
   const isProblem = draft.mode === 'problem';
-  const isAppliances = isProblem && draft.trade === 'appliances';
-  // Appliance names in the customer's language (only needed to show the list).
-  const [applianceNames, setApplianceNames] = useState<ApplianceType[]>([]);
-  useEffect(() => {
-    if (!isAppliances) return;
-    let live = true;
-    client
-      .applianceTypes()
-      .then((list) => live && setApplianceNames(list))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [client, isAppliances]);
-  const applianceName = (code: string) => {
-    const found = applianceNames.find((x) => x.code === code);
-    return found ? getLocalizedText(found.name, language) : code;
-  };
+  // Appliances picked from the list; a described appliance problem has none and books like any other diagnosis visit.
+  const isAppliances = isProblem && draft.trade === 'appliances' && draft.appliances.length > 0;
+  const applianceService = (code: string) => catalog.find((x) => x.code === code);
   const isNow = draft.when === 'now' && !isProblem;
   if (!draft.trade || (!isNow && !draft.slotStart) || !home) {
     return (
@@ -1009,10 +926,8 @@ export function ReviewBookingScreen() {
               {isAppliances ? (
                 draft.appliances.map((a) => (
                   <View key={a.type} style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }}>
-                    <AppText variant="bodyStrong">
-                      {[applianceName(a.type), a.brand, a.ageYears != null ? t('appliances.years', { count: a.ageYears }) : null].filter(Boolean).join(' · ')}
-                    </AppText>
-                    <AppText>{a.problem}</AppText>
+                    <AppText variant="bodyStrong">{applianceService(a.fault) ? getLocalizedText(applianceService(a.fault)!.name, language) : a.fault}</AppText>
+                    <AppText tone="muted">{t('appliances.from', { price: formatRupees(applianceService(a.fault)?.pricePaise ?? 0) })}</AppText>
                   </View>
                 ))
               ) : (
@@ -1169,12 +1084,10 @@ function SmallTintTile({ trade, code }: { trade: BookableTrade; code: string }) 
 
 const styles = StyleSheet.create({
   card: { overflow: 'hidden' },
-  hero: { overflow: 'hidden' },
-  blob: { position: 'absolute', borderRadius: 999, opacity: 0.55 },
-  blobSoft: { opacity: 0.08 },
-  dots: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', width: 44, gap: 6, opacity: 0.35 },
-  dot: { width: 4, height: 4, borderRadius: 2 },
-  heroPill: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3 },
+  page: { flex: 1 },
+  chipBar: { borderBottomWidth: 1 },
+  tab: { height: CHIP_BAR_HEIGHT - 1, justifyContent: 'center', alignItems: 'center' },
+  tabLine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, borderRadius: 2 },
   square: { alignItems: 'center', justifyContent: 'center' },
   track: { height: 6, borderRadius: 3 },
   tradeChoice: { flexBasis: '47%', flexGrow: 1, minHeight: 112 },
@@ -1184,8 +1097,6 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
   slot: { flexBasis: '30%', flexGrow: 1, minHeight: 48, justifyContent: 'center' },
   dateChip: { minWidth: 60, minHeight: 64, alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1 },
-  chipBadge: { position: 'absolute', top: -8, paddingHorizontal: 5 },
   note: { flexDirection: 'row', alignItems: 'flex-start' },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });
