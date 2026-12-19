@@ -19,6 +19,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AfterJobSection } from '../Booking/AfterJobCards';
 import { PhotoStrip } from '../Booking/BookingPhotos';
+import { WorkshopCard } from '../Components/WorkshopCard';
 import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTracking';
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
@@ -214,6 +215,9 @@ export function BookingDetailScreen() {
           {b.photos.length ? <PhotoStrip photos={b.photos} /> : null}
           {live && sosAvailable(live) ? <SosButton onRaise={(where) => client.raiseSos(live.jobId, where)} /> : null}
 
+          {b.trade === 'appliances' && ['approved', 'in_progress', 'completed'].includes(b.status) ? (
+            <WorkshopCard caseId={b.id} live={!FINISHED.includes(b.status)} />
+          ) : null}
           <QuoteSection booking={b} onChanged={reloadBooking} />
           <AfterJobSection booking={b} live={live} onChanged={reloadBooking} />
 
