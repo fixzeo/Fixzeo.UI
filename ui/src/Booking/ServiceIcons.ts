@@ -117,6 +117,8 @@ const BY_CODE: Record<string, ServiceArtKind> = {
   cp_mandir_fitting: 'mandir',
   cp_inspection_visit: 'woodCheck',
   cp_cupboard_lock: 'lock',
+  cp_cupboard_lock_repair: 'lock',
+  cp_cupboard_latch_repair: 'lock',
   cp_door_closer: 'door',
   cp_door_frame: 'door',
   cp_sliding_door: 'wardrobe',
