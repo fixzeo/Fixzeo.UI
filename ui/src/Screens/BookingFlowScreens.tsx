@@ -1,4 +1,4 @@
-import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type ApplianceType, type CasePhotoInput, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
 import {
   type BookableTrade,
   formatRelativeDay,
@@ -463,7 +463,7 @@ export function DescribeProblemScreen() {
 
       <SectionTitle>{t('book.problem.tradeLabel')}</SectionTitle>
       <View accessibilityRole="radiogroup" style={[styles.wrap, { gap: spacing.sm, marginBottom: spacing.xl }]}>
-        {trades.map((trade) => {
+        {trades.filter((trade) => trade !== 'appliances').map((trade) => {
           const selected = draft.trade === trade;
           return (
             <Panel
@@ -902,6 +902,24 @@ export function ReviewBookingScreen() {
   const [photos, setPhotos] = useState<CasePhotoInput[]>([]);
 
   const isProblem = draft.mode === 'problem';
+  const isAppliances = isProblem && draft.trade === 'appliances';
+  // Appliance names in the customer's language (only needed to show the list).
+  const [applianceNames, setApplianceNames] = useState<ApplianceType[]>([]);
+  useEffect(() => {
+    if (!isAppliances) return;
+    let live = true;
+    client
+      .applianceTypes()
+      .then((list) => live && setApplianceNames(list))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, isAppliances]);
+  const applianceName = (code: string) => {
+    const found = applianceNames.find((x) => x.code === code);
+    return found ? getLocalizedText(found.name, language) : code;
+  };
   const isNow = draft.when === 'now' && !isProblem;
   if (!draft.trade || (!isNow && !draft.slotStart) || !home) {
     return (
@@ -923,13 +941,17 @@ export function ReviewBookingScreen() {
         id: bookingId.current,
         homeId: home!.id,
         trade,
-        items: isProblem
-          ? diagnosisService
-            ? [{ serviceId: diagnosisService.id, quantity: 1 }]
-            : []
-          : lines.map((l) => ({ serviceId: l.service.id, quantity: l.quantity })),
+        // An appliance booking sends its appliances; the server adds the inspection visit itself.
+        items: isAppliances
+          ? []
+          : isProblem
+            ? diagnosisService
+              ? [{ serviceId: diagnosisService.id, quantity: 1 }]
+              : []
+            : lines.map((l) => ({ serviceId: l.service.id, quantity: l.quantity })),
         slotStart,
         description: draft.description.trim() || undefined,
+        appliances: isAppliances ? draft.appliances : undefined,
       });
       if (preferred) {
         // False (or an error) only means normal matching goes on, so it never blocks the booking.
@@ -984,9 +1006,20 @@ export function ReviewBookingScreen() {
               <AppText variant="label" tone="muted">
                 {t('book.review.problem')}
               </AppText>
-              <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }}>
-                <AppText>{draft.description.trim()}</AppText>
-              </View>
+              {isAppliances ? (
+                draft.appliances.map((a) => (
+                  <View key={a.type} style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }}>
+                    <AppText variant="bodyStrong">
+                      {[applianceName(a.type), a.brand, a.ageYears != null ? t('appliances.years', { count: a.ageYears }) : null].filter(Boolean).join(' · ')}
+                    </AppText>
+                    <AppText>{a.problem}</AppText>
+                  </View>
+                ))
+              ) : (
+                <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }}>
+                  <AppText>{draft.description.trim()}</AppText>
+                </View>
+              )}
               <View style={[styles.rowBetween, { marginTop: spacing.sm, gap: spacing.md }]}>
                 <AppText style={{ flex: 1 }}>{diagnosisService ? getLocalizedText(diagnosisService.name, language) : t('bookings.diagnosisVisit')}</AppText>
                 <AppText variant="bodyStrong">

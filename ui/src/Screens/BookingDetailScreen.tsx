@@ -251,7 +251,18 @@ export function BookingDetailScreen() {
           </Panel>
 
           <Panel>
-            {b.description ? (
+            {b.appliances.length ? (
+              <View style={{ gap: spacing.sm, marginBottom: spacing.lg }}>
+                {b.appliances.map((a) => (
+                  <View key={a.type} style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md }}>
+                    <AppText variant="bodyStrong">
+                      {[getLocalizedText(a.name, language), a.brand, a.ageYears != null ? t('appliances.years', { count: a.ageYears }) : null].filter(Boolean).join(' · ')}
+                    </AppText>
+                    <AppText>{a.problem}</AppText>
+                  </View>
+                ))}
+              </View>
+            ) : b.description ? (
               <View style={{ backgroundColor: colors.surfaceRaised, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.lg }}>
                 <AppText>{b.description}</AppText>
               </View>
@@ -494,7 +505,9 @@ function billFromQuote(b: Booking): boolean {
 function nowText(b: Booking, live: LiveStatus | null, t: ReturnType<typeof useTranslation>['t']): string {
   if (live?.nextVisit) return formatSlotTime(live.nextVisit.start, t);
   const coming = !live || ['requested', 'matched', 'accepted', 'en_route'].includes(live.status);
-  return CANCELLABLE.includes(b.status) && coming ? t('timing.nowLabel') : t('timing.nowBooked');
+  // Typed loosely: the translation keys are so many that TypeScript gives up checking this one.
+  const tr = t as unknown as (key: string) => string;
+  return CANCELLABLE.includes(b.status) && coming ? tr('timing.nowLabel') : tr('timing.nowBooked');
 }
 
 const styles = StyleSheet.create({

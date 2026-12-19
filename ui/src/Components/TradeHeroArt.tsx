@@ -61,6 +61,12 @@ const PARTICLES: Record<BookableTrade, Particle[]> = {
     { shape: 'chip', x: 40, y: 104, dx: -24, dy: -44, delay: 900, duration: 1500, color: WOOD_DARK, spin: -240 },
     { shape: 'spark', x: 8, y: 92, dx: 0, dy: 0, delay: 1150, duration: 1500, color: SPARK },
   ],
+  appliances: [
+    { shape: 'spark', x: 20, y: 24, dx: 0, dy: 0, delay: 0, duration: 1500, color: SPARK },
+    { shape: 'spark', x: 130, y: 20, dx: 0, dy: 0, delay: 500, duration: 1500, color: '#FFFFFF' },
+    { shape: 'drop', x: 110, y: 60, dx: 0, dy: 36, delay: 250, duration: 1400, color: WATER },
+    { shape: 'spark', x: 12, y: 94, dx: 0, dy: 0, delay: 900, duration: 1500, color: SPARK },
+  ],
   waterproofing: [
     { shape: 'rain', x: 14, y: -10, dx: -10, dy: 64, delay: 0, duration: 1100, color: RAIN },
     { shape: 'rain', x: 42, y: -14, dx: -10, dy: 64, delay: 550, duration: 1100, color: RAIN },
