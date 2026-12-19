@@ -1,10 +1,7 @@
-import { createRandomUuid, detectHazard, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService, type NowAvailability } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, isBookingError, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService } from '@fixzeo/api-client';
 import {
   type BookableTrade,
-  formatRelativeDay,
-  formatSlotTime,
   getBookingErrorMessageKey,
-  getDaysFromToday,
   getLocalizedText,
   isBookableTrade,
   QuantityStepper,
@@ -14,15 +11,15 @@ import {
   useBookingDraft,
 } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
-import { CUSTOMER_SLOT_DAYS_AHEAD, formatRupees, toIstDateString, MIN_BOOKING_PAISE, getBookableSlotDays, formatSlotHours, type CaseStatus, type Trade } from '@fixzeo/shared';
+import { CUSTOMER_SLOT_DAYS_AHEAD, formatRupees, MIN_BOOKING_PAISE, getBookableSlotDays, type CaseStatus } from '@fixzeo/shared';
 import { AppText, Button, Screen, TextField, useTheme } from '@fixzeo/ui';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { setStatusBarStyle } from 'expo-status-bar';
-import { Check, Sparkles, ChevronRight, Clock, House, MapPin, MessageSquareText, Pencil, Repeat, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
+import { ArrowLeft, Check, Sparkles, ChevronRight, House, MapPin, MessageSquareText, Repeat, ShieldCheck, Stethoscope, TriangleAlert, Zap } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { HowSoon } from '../Booking/HowSoon';
 import { RadarPulse } from '../Booking/LiveJobTracking';
 import { PhotoPicker } from '../Booking/BookingPhotos';
 import { getPreferredPro, setPreferredPro } from '../Booking/PreferredPro';
@@ -130,7 +127,7 @@ export function QuickFixItemsScreen() {
                 </AppText>
               </View>
               <View style={{ flex: 1.4 }}>
-                <Button variant="warm" label={t('book.services.cta')} disabled={!meetsMinimum} onPress={() => router.push('/book/slot')} />
+                <Button variant="warm" label={t('book.services.cta')} disabled={!meetsMinimum} onPress={() => router.push('/book/review')} />
               </View>
             </View>
           </View>
@@ -359,7 +356,7 @@ export function DescribeProblemScreen() {
               {footerHint}
             </AppText>
           ) : null}
-          <Button variant="warm" size="large" label={t('book.problem.cta')} disabled={!ready} onPress={() => router.push('/book/slot')} />
+          <Button variant="warm" size="large" label={t('book.problem.cta')} disabled={!ready} onPress={() => router.push('/book/review')} />
         </View>
       }
     >
@@ -482,49 +479,23 @@ const MAX_OPEN_BOOKINGS = 5;
 const SEARCH_MIN_MS = 2500;
 
 // ---------------------------------------------------------------------------
-// /book/slot: when? Now first (quick fix only), or a slot today or tomorrow
+// /book/review: check and confirm
 // ---------------------------------------------------------------------------
-/** 'now', or the IST date (YYYY-MM-DD) whose slots are shown. */
-type TimingChoice = 'now' | string;
-
-export function ChooseTimeScreen() {
+export function ReviewBookingScreen() {
   const router = useRouter();
-  const { t } = useTranslation();
-  const { spacing, colors, radius } = useTheme();
   const client = useBookingClient();
-  const { draft, home, loading, setSlot, setNow } = useBookingDraft();
-  // Computed once per visit, so the lists do not shift while choosing.
-  const [days] = useState(() => getBookableSlotDays(new Date(), CUSTOMER_SLOT_DAYS_AHEAD));
-  const openDays = days.filter((d) => d.slots.some((s) => s.available));
-
-  // Is the address served, and is an expert free near it right now? Asked once per visit and again on "Try
-  // again", behind a short "searching" screen so the customer sees the instant option being looked for. If
-  // the check itself fails (offline), booking still checks again on the server.
-  const [availability, setAvailability] = useState<NowAvailability | null>(null);
-  const homeId = home?.id;
-  const trade = draft.trade;
-  // Only a quick fix can be instant, and a customer coming back with a slot already chosen keeps it.
-  const wantsSearch = draft.mode === 'quick' && !draft.slotStart;
-  const [searching, setSearching] = useState(wantsSearch);
-  const [searchRound, setSearchRound] = useState(0);
-  useEffect(() => {
-    if (!homeId || !trade || !searching) return;
-    let live = true;
-    const minimum = new Promise<void>((resolve) => setTimeout(resolve, SEARCH_MIN_MS));
-    client
-      .nowAvailability(homeId, trade)
-      .catch((): NowAvailability => 'available')
-      .then(async (a) => {
-        await minimum;
-        if (!live) return;
-        setAvailability(a);
-        setSearching(false);
-      });
-    return () => {
-      live = false;
-    };
-  }, [client, homeId, trade, searching, searchRound]);
-  // Five open bookings is the limit: say so here, before the customer picks a time and checks out.
+  const { t } = useTranslation();
+  const { language } = useLanguage();
+  const { spacing, colors, radius, shadows } = useTheme();
+  const { draft, homes, home, loading, setHome, lines, diagnosisService, total, reset, catalog, setSlot, setNow } = useBookingDraft();
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Instant: a full-screen "finding an expert" while the booking is sent, and "none" when nobody can come now.
+  // summary: order, photos and address (button: Book). when: the last screen, How soon (Instant or a time slot).
+  const [phase, setPhase] = useState<'summary' | 'when' | 'searching' | 'none'>('summary');
+  const [noneMessage, setNoneMessage] = useState<string | null>(null);
+  const [instantBlocked, setInstantBlocked] = useState(false);
+  // Five open bookings is the limit: say so here, before the customer checks out.
   const [tooManyOpen, setTooManyOpen] = useState(false);
   useEffect(() => {
     let live = true;
@@ -536,38 +507,42 @@ export function ChooseTimeScreen() {
       live = false;
     };
   }, [client]);
-  const noArea = availability === 'no_service_area';
-  const nowOff = availability != null && availability !== 'available';
-  const canNow = draft.mode === 'quick' && !noArea;
+  // One id per review visit: pressing Confirm twice, or retrying after a network error, never books twice.
+  const bookingId = useRef(createRandomUuid());
+  // "Book again": the customer's earlier expert is asked first, alone, for a short while.
+  const [preferred, setPreferred] = useState(() => getPreferredPro());
+  // Photos picked here are uploaded once the booking is made.
+  const [photos, setPhotos] = useState<CasePhotoInput[]>([]);
 
-  const slotDate = draft.slotStart ? toIstDateString(new Date(draft.slotStart)) : null;
-  // Instant and the time slots are on the page together. Instant is the first choice when an expert is free;
-  // otherwise (or if the customer already chose a slot) the day with a free slot is open.
-  const [picked, setPicked] = useState<TimingChoice | null>(null);
-  const choice: TimingChoice | null = picked ?? (canNow && !nowOff && !draft.slotStart ? 'now' : (slotDate ?? openDays[0]?.date ?? null));
-  const instantSelected = choice === 'now' && canNow && !nowOff;
-  const activeDay = choice && choice !== 'now' ? days.find((d) => d.date === choice) : (days.find((d) => d.date === (slotDate ?? openDays[0]?.date)) ?? undefined);
-  const ready = !noArea && ((instantSelected && draft.when === 'now') || (!!activeDay && activeDay.slots.some((s) => s.available && s.start === draft.slotStart)));
-
-  // Instant is the first choice: select it for the customer as soon as an expert is found.
+  const isProblem = draft.mode === 'problem';
+  // Appliances picked from the list; a described appliance problem has none and books like any other diagnosis visit.
+  const isAppliances = isProblem && draft.trade === 'appliances' && draft.appliances.length > 0;
+  const applianceService = (code: string) => catalog.find((x) => x.code === code);
+  const quick = draft.mode === 'quick';
+  const isNow = draft.when === 'now' && quick && !instantBlocked;
+  const needsDefault = !!draft.trade && !draft.slotStart && !(draft.when === 'now' && quick);
+  // The first choice is Instant (quick fixes); otherwise the first free time. The customer can change it below.
   useEffect(() => {
-    if (instantSelected && draft.when !== 'now') setNow();
-  }, [instantSelected, draft.when, setNow]);
+    if (!needsDefault) return;
+    if (quick && !instantBlocked) {
+      setNow();
+      return;
+    }
+    const first = getBookableSlotDays(new Date(), CUSTOMER_SLOT_DAYS_AHEAD)
+      .flatMap((d) => d.slots)
+      .find((s) => s.available);
+    if (first) setSlot(first.start);
+  }, [needsDefault, quick, instantBlocked, setNow, setSlot]);
 
-  const pick = (c: TimingChoice) => {
-    setPicked(c);
-    if (c === 'now') setNow();
-  };
-  const retrySearch = () => {
-    setPicked(null);
-    setAvailability(null);
-    setSearching(true);
-    setSearchRound((n) => n + 1);
-  };
-  const months = t('dates.months').split(',');
-
-  // No address yet (customers add it when they first book): ask for it before showing times, since
-  // times and the service area depend on it.
+  if (!draft.trade) {
+    return (
+      <Screen>
+        <TopBar back />
+        <LoadState loading={false} error={new Error()} onRetry={() => router.back()} />
+      </Screen>
+    );
+  }
+  // No address yet (customers add it when they first book): ask for it first, since the service area depends on it.
   if (!home) {
     return (
       <Screen footer={loading ? undefined : <Button variant="warm" size="large" label={t('book.address.cta')} onPress={() => router.push('/book/address')} />}>
@@ -588,273 +563,19 @@ export function ChooseTimeScreen() {
       </Screen>
     );
   }
-
-  if (searching) {
-    return (
-      <Screen
-        footer={<Button variant="secondary" size="large" label={t('timing.searchSkip')} onPress={() => setSearching(false)} />}
-      >
-        <TopBar back />
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingVertical: spacing.xl * 2 }}>
-          <RadarPulse size={220} />
-          <View style={{ gap: spacing.xs, alignItems: 'center' }}>
-            <AppText variant="heading" align="center" accessibilityLiveRegion="polite">
-              {t('timing.searchTitle')}
-            </AppText>
-            <AppText tone="muted" align="center">
-              {t('timing.searchBody')}
-            </AppText>
-          </View>
-        </View>
-      </Screen>
-    );
-  }
-
-  return (
-    <Screen footer={<Button variant="warm" size="large" label={t('timing.cta')} disabled={!ready || tooManyOpen} onPress={() => router.push('/book/review')} />}>
-      <TopBar back />
-
-      {tooManyOpen ? (
-        <View style={[styles.note, { marginBottom: spacing.md, gap: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md }]}>
-          <TriangleAlert color={colors.danger} size={18} />
-          <AppText variant="caption" style={{ flex: 1 }} accessibilityLiveRegion="polite">
-            {t('book.errors.too_many_open')}
-          </AppText>
-        </View>
-      ) : null}
-
-      {/* Where */}
-      {home ? (
-        <View style={[styles.row, { gap: spacing.sm, paddingBottom: spacing.md, borderBottomWidth: 1, borderColor: colors.border }]}>
-          <House color={colors.primary} size={18} />
-          <AppText numberOfLines={1} style={{ flex: 1 }}>
-            <AppText variant="bodyStrong">{translateHomeLabel(home.label, t)}</AppText>
-            {` – ${home.addressLine}`}
-          </AppText>
-        </View>
-      ) : null}
-
-      <AppText variant="heading" accessibilityRole="header" style={{ marginTop: spacing.xl }}>
-        {t('timing.title')}
-      </AppText>
-
-      {/* Instant (quick fixes only): the first choice, with the time slots below on the same page */}
-      {canNow ? (
-        <View style={{ marginTop: spacing.lg, gap: spacing.sm }}>
-          <Pressable
-            accessibilityRole="radio"
-            accessibilityState={{ selected: instantSelected, disabled: nowOff }}
-            accessibilityLabel={`${t(nowOff ? 'timing.noneTitle' : 'timing.foundTitle')}. ${t('timing.nowLabel')}`}
-            disabled={nowOff}
-            onPress={() => pick('now')}
-            style={[
-              styles.row,
-              {
-                gap: spacing.md,
-                padding: spacing.md,
-                borderRadius: radius.md,
-                borderWidth: 1.5,
-                borderColor: instantSelected ? colors.primary : colors.border,
-                backgroundColor: instantSelected ? colors.primarySoft : colors.surface,
-                opacity: nowOff ? 0.8 : 1,
-              },
-            ]}
-          >
-            <IconBadge icon={<Zap color={nowOff ? colors.textMuted : colors.onPrimary} size={20} />} size={44} tone={nowOff ? 'cream' : 'solid'} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <AppText variant="bodyStrong">{t(nowOff ? 'timing.noneTitle' : 'timing.foundTitle')}</AppText>
-              <AppText variant="caption" tone="muted" accessibilityLiveRegion="polite">
-                {!nowOff ? t('timing.foundBody') : availability === 'closed' ? t('book.errors.now_unavailable') : t('timing.noneBody')}
-              </AppText>
-            </View>
-            {instantSelected ? <Check color={colors.primary} size={22} /> : null}
-          </Pressable>
-          {nowOff ? <Button variant="secondary" label={t('timing.retry')} onPress={retrySearch} /> : null}
-          {instantSelected ? (
-            <AppText variant="caption" tone="muted">
-              {t('timing.nowNote')}
-            </AppText>
-          ) : null}
-        </View>
-      ) : null}
-
-      {noArea ? (
-        <View style={[styles.note, { marginTop: spacing.lg, gap: spacing.md, backgroundColor: colors.dangerSoft, borderRadius: radius.md, padding: spacing.md }]}>
-          <TriangleAlert color={colors.danger} size={18} />
-          <AppText variant="caption" style={{ flex: 1 }} accessibilityLiveRegion="polite">
-            {t('timing.noArea')}
-          </AppText>
-        </View>
-      ) : (
-        <>
-          {/* Today or tomorrow: nothing later is offered */}
-          {canNow ? (
-            <AppText variant="heading" accessibilityRole="header" style={{ marginTop: spacing.xl }}>
-              {t('timing.orSlot')}
-            </AppText>
-          ) : null}
-          <View accessibilityRole="radiogroup" style={[styles.row, { gap: spacing.sm, marginTop: spacing.md }]}>
-            {openDays.map((d) => {
-              const date = new Date(`${d.date}T00:00:00Z`);
-              const offset = getDaysFromToday(d.date);
-              const dayName = offset === 0 ? t('book.slot.today') : t('book.slot.tomorrow');
-              return (
-                <DateChip
-                  key={d.date}
-                  selected={activeDay?.date === d.date && !instantSelected}
-                  onPress={() => pick(d.date)}
-                  accessibilityLabel={formatRelativeDay(d.date, t)}
-                  top={
-                    <AppText variant="caption" tone="muted">
-                      {dayName}
-                    </AppText>
-                  }
-                  main={String(date.getUTCDate())}
-                  sub={months[date.getUTCMonth()]}
-                />
-              );
-            })}
-          </View>
-        </>
-      )}
-
-      {activeDay && !noArea ? (
-        <View style={{ marginTop: spacing.lg }}>
-          <View accessibilityRole="radiogroup" style={[styles.wrap, { gap: spacing.sm }]}>
-            {activeDay.slots.map((s) => {
-              const selected = s.start === draft.slotStart;
-              return (
-                <Pressable
-                  key={s.start}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected, disabled: !s.available }}
-                  accessibilityLabel={`${formatSlotHours(s.startHour)}${s.available ? '' : `, ${t('book.slot.full')}`}`}
-                  disabled={!s.available}
-                  onPress={() => {
-                    setSlot(s.start);
-                    setPicked(activeDay.date);
-                  }}
-                  style={({ pressed }) => [
-                    styles.slot,
-                    {
-                      borderRadius: radius.md,
-                      paddingVertical: spacing.md,
-                      paddingHorizontal: spacing.xs,
-                      borderWidth: 1,
-                      borderColor: selected ? colors.primary : colors.border,
-                      backgroundColor: selected ? colors.primarySoft : pressed ? colors.background : colors.surface,
-                      opacity: s.available ? 1 : 0.45,
-                    },
-                  ]}
-                >
-                  <AppText variant={selected ? 'bodyStrong' : 'body'} tone={selected ? 'primary' : 'default'} align="center" style={{ fontSize: 15 }}>
-                    {formatSlotHours(s.startHour)}
-                  </AppText>
-                  {!s.available ? (
-                    <AppText variant="caption" tone="faint" align="center">
-                      {t('book.slot.full')}
-                    </AppText>
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-    </Screen>
-  );
-}
-
-/** One day (today or tomorrow): a small weekday line on top, the date and the month. */
-function DateChip({
-  selected,
-  onPress,
-  accessibilityLabel,
-  top,
-  main,
-  sub,
-}: {
-  selected: boolean;
-  onPress: () => void;
-  accessibilityLabel: string;
-  top: React.ReactNode;
-  main: string;
-  /** Small line under the value (the month). */
-  sub?: string;
-}) {
-  const { colors, spacing, radius } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.dateChip,
-        {
-          gap: 2,
-          paddingHorizontal: spacing.md,
-          borderRadius: radius.md,
-          borderWidth: 1,
-          borderColor: selected ? colors.primary : colors.border,
-          backgroundColor: selected ? colors.primarySoft : pressed ? colors.background : colors.surface,
-        },
-      ]}
-    >
-      {top}
-      <AppText variant="bodyStrong" tone={selected ? 'primary' : 'default'} style={{ fontSize: 17 }}>
-        {main}
-      </AppText>
-      {sub ? (
-        <AppText variant="label" tone="muted" style={{ fontSize: 11, lineHeight: 14 }}>
-          {sub}
-        </AppText>
-      ) : null}
-    </Pressable>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// /book/review: check and confirm
-// ---------------------------------------------------------------------------
-export function ReviewBookingScreen() {
-  const router = useRouter();
-  const client = useBookingClient();
-  const { t } = useTranslation();
-  const { language } = useLanguage();
-  const { spacing, colors, radius, shadows } = useTheme();
-  const { draft, homes, home, setHome, lines, diagnosisService, total, reset, catalog } = useBookingDraft();
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  // One id per review visit: pressing Confirm twice, or retrying after a network error, never books twice.
-  const bookingId = useRef(createRandomUuid());
-  // "Book again": the customer's earlier expert is asked first, alone, for a short while.
-  const [preferred, setPreferred] = useState(() => getPreferredPro());
-  // Photos picked here are uploaded once the booking is made.
-  const [photos, setPhotos] = useState<CasePhotoInput[]>([]);
-
-  const isProblem = draft.mode === 'problem';
-  // Appliances picked from the list; a described appliance problem has none and books like any other diagnosis visit.
-  const isAppliances = isProblem && draft.trade === 'appliances' && draft.appliances.length > 0;
-  const applianceService = (code: string) => catalog.find((x) => x.code === code);
-  const isNow = draft.when === 'now' && !isProblem;
-  if (!draft.trade || (!isNow && !draft.slotStart) || !home) {
-    return (
-      <Screen>
-        <TopBar back />
-        <LoadState loading={false} error={new Error()} onRetry={() => router.back()} />
-      </Screen>
-    );
-  }
   const trade = draft.trade;
   const slotStart = isNow ? null : draft.slotStart;
+  const waitingForDefault = !isNow && !draft.slotStart;
 
   async function confirm() {
     if (saving) return;
     setSaving(true);
     setError(null);
+    if (isNow) setPhase('searching');
     try {
-      const id = await client.book({
+      // An instant request shows the search for a moment at least, so it reads as a real search.
+      const minimum = isNow ? new Promise<void>((resolve) => setTimeout(resolve, SEARCH_MIN_MS)) : Promise.resolve();
+      const booked = client.book({
         id: bookingId.current,
         homeId: home!.id,
         trade,
@@ -870,6 +591,10 @@ export function ReviewBookingScreen() {
         description: draft.description.trim() || undefined,
         appliances: isAppliances ? draft.appliances : undefined,
       });
+      // Wait out the minimum even when the booking fails fast, so the answer never flashes by.
+      const [outcome] = await Promise.allSettled([booked, minimum]);
+      if (outcome.status === 'rejected') throw outcome.reason;
+      const id = outcome.value;
       if (preferred) {
         // False (or an error) only means normal matching goes on, so it never blocks the booking.
         await client.offerToPreferredPro(id, preferred.id).catch(() => false);
@@ -882,26 +607,139 @@ export function ReviewBookingScreen() {
       router.dismissAll();
       router.push({ pathname: '/bookings/[id]', params: photosFailed ? { id, confirmed: '1', photosFailed: '1' } : { id, confirmed: '1' } });
     } catch (e) {
-      setError(t(getBookingErrorMessageKey(e)));
+      const message = t(getBookingErrorMessageKey(e));
+      // Nobody can come right now: say so, and offer a time slot instead of a dead end.
+      if (isNow && isBookingError(e) && (e.code === 'no_expert_nearby' || e.code === 'now_unavailable')) {
+        setNoneMessage(message);
+        setPhase('none');
+      } else {
+        setError(message);
+        setPhase('when');
+      }
       setSaving(false);
     }
+  }
+
+  if (phase === 'searching') {
+    return (
+      <Screen>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingVertical: spacing.xl * 3 }}>
+          <RadarPulse size={220} />
+          <View style={{ gap: spacing.xs, alignItems: 'center' }}>
+            <AppText variant="heading" align="center" accessibilityLiveRegion="polite">
+              {t('timing.searchTitle')}
+            </AppText>
+            <AppText tone="muted" align="center">
+              {t('checkout.searchingBody')}
+            </AppText>
+          </View>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (phase === 'none') {
+    return (
+      <Screen
+        footer={
+          <View style={{ gap: spacing.sm }}>
+            <Button
+              variant="warm"
+              size="large"
+              label={t('checkout.bookSlot')}
+              onPress={() => {
+                // Back to the checkout with Instant switched off and the first free time chosen.
+                setInstantBlocked(true);
+                setPhase('when');
+              }}
+            />
+            <Button variant="secondary" size="large" label={t('timing.retry')} onPress={confirm} />
+          </View>
+        }
+      >
+        <TopBar back />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg, paddingVertical: spacing.xl * 2 }}>
+          <IconBadge icon={<Zap color={colors.textMuted} size={30} />} size={72} tone="cream" />
+          <View style={{ gap: spacing.xs, alignItems: 'center' }}>
+            <AppText variant="heading" align="center" accessibilityRole="header">
+              {t('timing.noneTitle')}
+            </AppText>
+            <AppText tone="muted" align="center">
+              {noneMessage && noneMessage !== t('book.errors.no_expert_nearby') ? noneMessage : t('timing.noneBody')}
+            </AppText>
+          </View>
+        </View>
+      </Screen>
+    );
+  }
+
+  if (phase === 'when') {
+    return (
+      <Screen
+        footer={
+          <View style={{ gap: spacing.sm }}>
+            {error ? (
+              <AppText variant="caption" tone="danger" align="center" accessibilityLiveRegion="polite">
+                {error}
+              </AppText>
+            ) : null}
+            <Button
+              variant="warm"
+              size="large"
+              label={isNow ? t('checkout.ctaInstant') : t('checkout.ctaSlot')}
+              loading={saving}
+              disabled={waitingForDefault}
+              onPress={confirm}
+            />
+          </View>
+        }
+      >
+        <View style={styles.row}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('common.back')}
+            hitSlop={8}
+            onPress={() => {
+              setError(null);
+              setPhase('summary');
+            }}
+            style={{ width: 48, height: 48, justifyContent: 'center' }}
+          >
+            <ArrowLeft color={colors.text} size={24} />
+          </Pressable>
+        </View>
+        <View style={{ marginTop: spacing.md }}>
+          <HowSoon
+            quick={quick}
+            pricePaise={total}
+            instantBlocked={instantBlocked}
+            isNow={isNow}
+            slotStart={draft.slotStart}
+            onInstant={() => {
+              setNow();
+            }}
+            onSlot={(start) => setSlot(start)}
+          />
+        </View>
+      </Screen>
+    );
   }
 
   return (
     <Screen
       footer={
         <View style={{ gap: spacing.sm }}>
-          {error ? (
+          {tooManyOpen ? (
             <AppText variant="caption" tone="danger" align="center" accessibilityLiveRegion="polite">
-              {error}
+              {t('book.errors.too_many_open')}
             </AppText>
           ) : null}
           <Button
             variant="warm"
             size="large"
-            label={total != null ? t('book.review.ctaWithPrice', { total: formatRupees(total) }) : t('book.review.cta')}
-            loading={saving}
-            onPress={confirm}
+            label={t('checkout.book')}
+            disabled={tooManyOpen}
+            onPress={() => setPhase('when')}
           />
         </View>
       }
@@ -1055,21 +893,6 @@ export function ReviewBookingScreen() {
               </AppText>
             </View>
           )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${t('book.review.time')}: ${slotStart ? formatSlotTime(slotStart, t) : t('timing.nowLabel')}. ${t('book.review.change')}`}
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.row,
-              { gap: spacing.md, padding: spacing.lg, borderTopWidth: 1, borderColor: colors.border, backgroundColor: pressed ? colors.background : 'transparent' },
-            ]}
-          >
-            {isNow ? <Zap color={colors.text} size={18} /> : <Clock color={colors.text} size={18} />}
-            <AppText variant="bodyStrong" style={{ flex: 1 }}>
-              {slotStart ? formatSlotTime(slotStart, t) : t('timing.nowLabel')}
-            </AppText>
-            <Pencil color={colors.textMuted} size={18} />
-          </Pressable>
         </View>
       </View>
     </Screen>

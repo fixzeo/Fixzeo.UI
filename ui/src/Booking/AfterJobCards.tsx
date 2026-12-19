@@ -33,7 +33,8 @@ export function AfterJobSection({ booking, live, onChanged }: { booking: Booking
 function PaymentCard({ booking }: { booking: Booking }) {
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
-  const amount = booking.estimatePaise ?? 0;
+  // What the customer pays in cash: the bill plus any priority fee added to get a faster expert.
+  const amount = (booking.estimatePaise ?? 0) > 0 ? (booking.estimatePaise ?? 0) + booking.priorityPaise : 0;
   if (amount <= 0) return null;
   if (booking.payment?.status === 'captured') {
     return (

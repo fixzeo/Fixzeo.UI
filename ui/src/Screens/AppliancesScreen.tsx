@@ -93,7 +93,7 @@ export function AppliancesScreen() {
               {t('appliances.limit')}
             </AppText>
           ) : null}
-          <Button variant="warm" size="large" label={t('appliances.cta')} disabled={list.length === 0} onPress={() => router.push('/book/slot')} />
+          <Button variant="warm" size="large" label={t('appliances.cta')} disabled={list.length === 0} onPress={() => router.push('/book/review')} />
         </View>
       }
     >

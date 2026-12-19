@@ -24,6 +24,7 @@ import { AssignedExpertTracker, ExpertSearchRadar } from '../Booking/LiveJobTrac
 import { ExpertLiveMap } from '../Booking/ExpertLiveMap';
 import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards';
 import { NoExpertCard } from '../Booking/NoExpertCard';
+import { PriorityCard } from '../Booking/PriorityCard';
 import { IconBadge, Panel } from '../Components/Surfaces';
 
 const CANCELLABLE: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
@@ -162,6 +163,16 @@ export function BookingDetailScreen() {
           )}
 
           {live && tracking && (live.status === 'requested' || live.status === 'matched') && !live.searchExpired ? <ExpertSearchRadar live={live} /> : null}
+          {/* While nobody has accepted yet: add extra to get a faster expert */}
+          {live && tracking && live.status === 'requested' && !live.searchExpired && b.requestedNow ? (
+            <PriorityCard
+              booking={b}
+              onAdded={async () => {
+                setLive(await client.liveStatus(id));
+                reloadBooking();
+              }}
+            />
+          ) : null}
           {live && tracking && live.status === 'requested' && live.searchExpired ? (
             <NoExpertCard
               caseId={id}
@@ -304,6 +315,12 @@ export function BookingDetailScreen() {
                   {t('bookings.quote.feeWaivedDone')}
                 </AppText>
               ) : null}
+              {b.priorityPaise > 0 ? (
+                <View style={[styles.rowBetween, { gap: spacing.md }]}>
+                  <AppText style={{ flex: 1 }}>{t('priority.fee')}</AppText>
+                  <AppText style={{ fontVariant: ['tabular-nums'] }}>{formatRupees(b.priorityPaise)}</AppText>
+                </View>
+              ) : null}
             </View>
             <View
               style={[
@@ -314,7 +331,7 @@ export function BookingDetailScreen() {
               {/* "Labour" only while the bill is labour alone; an approved quote adds parts. */}
               <AppText variant="bodyStrong">{billFromQuote(b) && b.quote!.parts.length ? t('bookings.quote.total') : t('book.review.total')}</AppText>
               <AppText variant="number" style={{ fontSize: 22, lineHeight: 28 }}>
-                {b.estimatePaise != null ? formatRupees(b.estimatePaise) : t('book.review.priceAfterVisit')}
+                {b.estimatePaise != null ? formatRupees(b.estimatePaise + b.priorityPaise) : t('book.review.priceAfterVisit')}
               </AppText>
             </View>
           </Panel>
