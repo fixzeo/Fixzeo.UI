@@ -49,6 +49,8 @@ const BY_CODE: Record<string, ServiceArtKind> = {
   pl_tap_leak: 'tap',
   pl_tap_not_working: 'tap',
   pl_tap_install: 'tap',
+  pl_angle_valve: 'tap',
+  pl_float_valve: 'tap',
   pl_basin_leak: 'wastePipe',
   pl_basin_blocked: 'sink',
   pl_basin_install: 'sink',
