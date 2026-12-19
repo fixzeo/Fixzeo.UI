@@ -9,7 +9,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { IconBadge } from '../Components/Surfaces';
 
 interface Props {
-  /** A quick fix can be booked as Instant; a visit or an appliance job only takes a time slot. */
+  /** Instant is offered for quick fixes and described problems; an appliance list only takes a time slot. */
   quick: boolean;
   /** What the booking costs, shown on every row. Null when the price comes after the visit. */
   pricePaise: number | null;

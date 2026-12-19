@@ -518,7 +518,8 @@ export function ReviewBookingScreen() {
   // Appliances picked from the list; a described appliance problem has none and books like any other diagnosis visit.
   const isAppliances = isProblem && draft.trade === 'appliances' && draft.appliances.length > 0;
   const applianceService = (code: string) => catalog.find((x) => x.code === code);
-  const quick = draft.mode === 'quick';
+  // Instant is offered for quick fixes and for a described problem (the expert comes, quotes, then works); an appliance list is slots only.
+  const quick = draft.mode === 'quick' || (isProblem && !isAppliances);
   const isNow = draft.when === 'now' && quick && !instantBlocked;
   const needsDefault = !!draft.trade && !draft.slotStart && !(draft.when === 'now' && quick);
   // The first choice is Instant (quick fixes); otherwise the first free time. The customer can change it below.
