@@ -23,6 +23,7 @@ import { HowSoon } from '../Booking/HowSoon';
 import { RadarPulse } from '../Booking/LiveJobTracking';
 import { PhotoPicker } from '../Booking/BookingPhotos';
 import { getPreferredPro, setPreferredPro } from '../Booking/PreferredPro';
+import { MaterialEstimateBlock } from '../Components/MaterialEstimateBlock';
 import { ServicePicture } from '../Components/ServicePicture';
 import { ServiceRow } from '../Components/ServiceRow';
 import { IconBadge, PageHeader, Panel, SectionTitle } from '../Components/Surfaces';
@@ -808,6 +809,9 @@ export function ReviewBookingScreen() {
                 {formatRupees(total)}
               </AppText>
             </View>
+          ) : null}
+          {home && total != null && lines.length > 0 ? (
+            <MaterialEstimateBlock key={`${home.id}|${lines.map((l) => `${l.service.id}:${l.quantity}`).join(',')}`} homeId={home.id} items={lines.map((l) => ({ serviceId: l.service.id, quantity: l.quantity }))} servicesPaise={total} />
           ) : null}
         </View>
 

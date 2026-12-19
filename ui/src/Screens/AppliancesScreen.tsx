@@ -44,7 +44,6 @@ export function AppliancesScreen() {
   }, [startAppliances]);
 
   const load = useCallback(() => {
-    setLoadFailed(false);
     client
       .applianceTypes()
       .then(setTypes)
@@ -55,6 +54,11 @@ export function AppliancesScreen() {
       .catch(() => setCovered(null));
   }, [client]);
   useEffect(load, [load]);
+  // Retry clears the error first; the first load starts with it already false, so the effect sets no state itself.
+  const retry = () => {
+    setLoadFailed(false);
+    load();
+  };
 
   const list = draft.mode === 'problem' && draft.trade === 'appliances' ? draft.appliances : [];
   const faultsOf = (code: string) => catalog.filter((x) => x.trade === 'appliances' && x.applianceType === code);
@@ -99,7 +103,7 @@ export function AppliancesScreen() {
     >
       {!types ? (
         loadFailed ? (
-          <Button variant="secondary" label={t('common.retry')} onPress={load} />
+          <Button variant="secondary" label={t('common.retry')} onPress={retry} />
         ) : (
           <ActivityIndicator color={colors.primary} />
         )
