@@ -432,7 +432,7 @@ export function DescribeProblemScreen() {
             </AppText>
           </View>
           <AppText variant="caption" tone="muted">
-            {t(match.needsInspection ? 'book.problem.inspectBody' : 'book.problem.suggestBody')}
+            {t(match.needsInspection ? (match.trade === 'appliances' ? 'book.problem.inspectBodyAppliance' : 'book.problem.inspectBody') : 'book.problem.suggestBody')}
           </AppText>
           {draft.trade !== match.trade ? (
             <View style={[styles.rowBetween, { gap: spacing.md }]}>
