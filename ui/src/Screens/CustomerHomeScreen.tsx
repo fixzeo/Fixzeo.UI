@@ -22,6 +22,8 @@ import { getServicePhoto } from '../Booking/ServicePhotos';
 import { HomeCarousel } from '../Components/HomeCarousel';
 import { ServicePicture } from '../Components/ServicePicture';
 import { useCurrentPlace } from '../Location/CurrentPlace';
+import { ApprovalSummaryBanner, NotificationBell } from '../Notifications/ApprovalBanners';
+import { useCustomerNotifications, useRefreshOnFocus } from '../Notifications/CustomerNotifications';
 
 const LIVE: Booking['status'][] = ['new', 'scheduled', 'in_progress'];
 
@@ -41,6 +43,8 @@ export function CustomerHomeScreen() {
 
   const reloadBookings = bookings.reload;
   useFocusEffect(useCallback(() => reloadBookings(), [reloadBookings]));
+  useRefreshOnFocus();
+  const { approvals } = useCustomerNotifications();
   useFocusEffect(
     useCallback(() => {
       setStatusBarStyle('light');
@@ -110,6 +114,7 @@ export function CustomerHomeScreen() {
                   </View>
                   {where.subtitle && !locationOff ? <ChevronDown color={colors.onInk} size={16} /> : null}
                 </Pressable>
+                <NotificationBell onInk />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t('tabs.account')}
@@ -161,6 +166,13 @@ export function CustomerHomeScreen() {
             router.push({ pathname: '/book/[trade]', params: { trade } });
           }}
         />
+
+        {/* ---------------- A material waits for his approval: first thing under the coloured block ---------------- */}
+        {approvals.length > 0 ? (
+          <View style={{ paddingHorizontal: spacing.lg, marginTop: spacing.md }}>
+            <ApprovalSummaryBanner />
+          </View>
+        ) : null}
 
         {/* ---------------- Live job: right under the coloured block, so the highlights stay visible ---------------- */}
         {liveJobs.length > 0 ? (

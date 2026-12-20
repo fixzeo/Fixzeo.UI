@@ -6,6 +6,7 @@ import { AppText, Button, StatusPill, TextField, useTheme, type PillTone } from 
 import { useCallback, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { useApprovalChangeReporter } from '../Notifications/CustomerNotifications';
 import { Panel } from './Surfaces';
 
 type Say = (key: string, options?: Record<string, unknown>) => string;
@@ -101,6 +102,8 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
   const say = t as unknown as Say;
   const { language } = useLanguage();
   const { colors, spacing, radius } = useTheme();
+  // Tells the banners and the bell at once when something starts or stops waiting for his approval.
+  const reportApproval = useApprovalChangeReporter();
   const [data, setData] = useState<CaseMaterials | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -119,11 +122,13 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
     const materials = await client.caseMaterials(caseId);
     setData(materials);
     setLoaded(true);
+    const waiting = !!materials?.items.some((i) => i.status !== 'cancelled' && (i.approvalNeeded || i.proposalPending));
+    reportApproval(waiting);
     // Shops around his home are only looked up while something waits for his approval.
     if (materials?.items.some((i) => i.proposalPending)) {
       setOptions(await client.materialOptions(caseId).catch(() => []));
     }
-  }, [client, caseId]);
+  }, [client, caseId, reportApproval]);
   // Poll while the booking is live; a finished booking is read once.
   usePolling(load, 6000, live || !loaded);
 
