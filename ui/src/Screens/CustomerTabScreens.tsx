@@ -21,6 +21,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ServiceRow } from '../Components/ServiceRow';
 import { IconBadge, Panel } from '../Components/Surfaces';
+import { ApprovalStrip, ApprovalSummaryBanner } from '../Notifications/ApprovalBanners';
+import { useCustomerNotifications, useRefreshOnFocus } from '../Notifications/CustomerNotifications';
 
 /** Services shown per trade on the "All" view before "See all". */
 const PREVIEW_COUNT = 4;
@@ -255,9 +257,12 @@ export function BookingsTabScreen() {
   const list = useBookingQuery((c) => c.listBookings(), []);
   const reload = list.reload;
   useFocusEffect(useCallback(() => reload(), [reload]));
+  useRefreshOnFocus();
+  const { approvals } = useCustomerNotifications();
 
   return (
     <TabPage title={t('bookings.title')}>
+      {approvals.length > 1 ? <ApprovalSummaryBanner inList /> : null}
       {list.loading && !list.data ? <ActivityIndicator color={colors.primary} /> : null}
       {list.error && !list.data ? (
         <Panel style={{ gap: spacing.lg }}>
@@ -276,9 +281,15 @@ export function BookingsTabScreen() {
           <Button label={t('bookings.emptyCta')} onPress={() => router.navigate('/services')} />
         </Panel>
       ) : null}
-      {list.data?.map((b) => (
-        <BookingCard key={b.id} booking={b} onPress={() => router.push({ pathname: '/bookings/[id]', params: { id: b.id } })} />
-      ))}
+      {list.data?.map((b) => {
+        const waiting = approvals.find((a) => a.caseId === b.id);
+        return (
+          <View key={b.id} style={{ gap: spacing.xs }}>
+            <BookingCard booking={b} onPress={() => router.push({ pathname: '/bookings/[id]', params: { id: b.id } })} />
+            {waiting ? <ApprovalStrip approval={waiting} /> : null}
+          </View>
+        );
+      })}
     </TabPage>
   );
 }

@@ -27,6 +27,8 @@ import { ExtensionRequestCard, NextVisitBanner } from '../Booking/MultiDayCards'
 import { NoExpertCard } from '../Booking/NoExpertCard';
 import { PriorityCard } from '../Booking/PriorityCard';
 import { IconBadge, Panel } from '../Components/Surfaces';
+import { BookingApprovalBanner } from '../Notifications/ApprovalBanners';
+import { useApprovalFor, useRefreshOnFocus } from '../Notifications/CustomerNotifications';
 
 const CANCELLABLE: CaseStatus[] = ['new', 'triaged', 'inspection_booked', 'scheduled'];
 const FINISHED: CaseStatus[] = ['completed', 'closed', 'cancelled', 'lost'];
@@ -47,7 +49,7 @@ function sosAvailable(live: LiveStatus): boolean {
 export function BookingDetailScreen() {
   const router = useRouter();
   const client = useBookingClient();
-  const { id, confirmed, photosFailed } = useLocalSearchParams<{ id: string; confirmed?: string; photosFailed?: string }>();
+  const { id, confirmed, photosFailed, approval } = useLocalSearchParams<{ id: string; confirmed?: string; photosFailed?: string; approval?: string }>();
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { colors, spacing, radius } = useTheme();
@@ -59,6 +61,13 @@ export function BookingDetailScreen() {
   const [declinedDay, setDeclinedDay] = useState(false);
 
   const b = booking.data;
+
+  // A material waits for his approval: say so, and put the approval first, like the other decisions waiting for him.
+  // Once shown it stays first for as long as the screen is open, so it does not jump when he decides.
+  useRefreshOnFocus();
+  const pending = useApprovalFor(id);
+  const [approvalFirst, setApprovalFirst] = useState(approval === '1');
+  if (pending && !approvalFirst) setApprovalFirst(true);
 
   // Live job state (who is coming, start code, progress), refreshed every 3 seconds.
   const [lastLive, setLive] = useState<LiveStatus | null>(null);
@@ -94,6 +103,8 @@ export function BookingDetailScreen() {
     }
   }
 
+  const materials =
+    b && ['approved', 'in_progress', 'completed', 'quoted'].includes(b.status) ? <MaterialsCard caseId={b.id} live={!FINISHED.includes(b.status)} /> : null;
   const canCancel = !!b && CANCELLABLE.includes(b.status) && (!live || LIVE_CANCELLABLE.includes(live.status));
   // No bar at all when it would be empty (e.g. while the expert inspects): an empty bar looks broken.
   const hasFooter = !!b && (!!error || askCancel || canCancel || confirmed);
@@ -183,6 +194,9 @@ export function BookingDetailScreen() {
               }}
             />
           ) : null}
+          {/* A material waiting for his approval: the banner, then the approval itself, above the progress steps. */}
+          {pending ? <BookingApprovalBanner approval={pending} /> : null}
+          {approvalFirst ? materials : null}
           {/* A decision waiting for the customer comes first, above the progress steps. */}
           {live && live.extension ? (
             <ExtensionRequestCard
@@ -230,7 +244,7 @@ export function BookingDetailScreen() {
           {b.trade === 'appliances' && ['approved', 'in_progress', 'completed'].includes(b.status) ? (
             <WorkshopCard caseId={b.id} live={!FINISHED.includes(b.status)} />
           ) : null}
-          {['approved', 'in_progress', 'completed', 'quoted'].includes(b.status) ? <MaterialsCard caseId={b.id} live={!FINISHED.includes(b.status)} /> : null}
+          {approvalFirst ? null : materials}
           <QuoteSection booking={b} onChanged={reloadBooking} />
           <AfterJobSection booking={b} live={live} onChanged={reloadBooking} />
 
