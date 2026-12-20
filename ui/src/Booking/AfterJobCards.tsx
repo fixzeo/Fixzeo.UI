@@ -74,6 +74,7 @@ function PaymentCard({ booking }: { booking: Booking }) {
         {bill.partsPaise > 0 ? line(t('bookings.bill.parts'), bill.partsPaise) : null}
         {bill.priorityPaise > 0 ? line(t('bookings.bill.priority'), bill.priorityPaise) : null}
         {bill.materialsPaise > 0 ? line(t('bookings.bill.materials'), bill.materialsPaise) : null}
+        {bill.localMaterialsPaise > 0 ? line(t('bookings.bill.localMaterials'), bill.localMaterialsPaise) : null}
         {line(t('bookings.bill.total'), bill.totalPaise, true)}
       </View>
       {paid ? null : (

@@ -1,10 +1,10 @@
-import { usePolling, useBookingClient, type CaseMaterials, type CustomerShopOption, type MaterialFulfilment, type MaterialItem } from '@fixzeo/api-client';
+import { usePolling, useBookingClient, type CaseMaterials, type CustomerShopOption, type MaterialFulfilment, type MaterialItem, type MaterialMatch } from '@fixzeo/api-client';
 import { getBookingErrorMessageKey, getLocalizedText } from '@fixzeo/app-shell';
 import { useLanguage, useTranslation } from '@fixzeo/i18n';
 import { formatRupees } from '@fixzeo/shared';
-import { AppText, Button, StatusPill, useTheme, type PillTone } from '@fixzeo/ui';
+import { AppText, Button, StatusPill, TextField, useTheme, type PillTone } from '@fixzeo/ui';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Panel } from './Surfaces';
 
@@ -17,7 +17,78 @@ const TONE: Partial<Record<MaterialItem['status'], PillTone>> = {
   consumed: 'success',
   return_verified: 'success',
   disputed: 'danger',
+  approved_local: 'info',
 };
+
+const specsText = (specs: Record<string, string> | null | undefined) =>
+  Object.entries(specs ?? {})
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(' · ');
+
+const MATCH_KEY: Record<MaterialMatch, string> = {
+  exact: 'materials.matchExact',
+  alternative: 'materials.matchAlternative',
+  unconfirmed: 'materials.matchUnconfirmed',
+};
+
+interface ProductInfo {
+  name: string | null;
+  brand: string | null;
+  model: string | null;
+  specs: Record<string, string> | null | undefined;
+  photo: string | null;
+  match?: MaterialMatch | null;
+}
+
+/** A product with its photo, brand, model, specifications and (when known) how well it matches the need. */
+function ProductBlock({ product }: { product: ProductInfo }) {
+  const client = useBookingClient();
+  const { t } = useTranslation();
+  const say = t as unknown as Say;
+  const { colors, spacing, radius } = useTheme();
+  const specs = specsText(product.specs);
+  if (!product.name && !product.brand && !product.model && !specs && !product.photo) return null;
+  return (
+    <View style={{ flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' }}>
+      {product.photo ? (
+        <Image
+          source={{ uri: client.productPhotoUrl(product.photo) }}
+          style={{ width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.border }}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+        />
+      ) : null}
+      <View style={{ flex: 1, gap: 2 }}>
+        {product.name ? <AppText variant="bodyStrong">{product.name}</AppText> : null}
+        {product.brand ? <AppText variant="caption" tone="muted">{say('materials.productBrand', { brand: product.brand })}</AppText> : null}
+        {product.model ? <AppText variant="caption" tone="muted">{say('materials.productModel', { model: product.model })}</AppText> : null}
+        {specs ? <AppText variant="caption" tone="muted">{specs}</AppText> : null}
+        {product.match ? (
+          <View style={{ alignSelf: 'flex-start', marginTop: spacing.xs }}>
+            <StatusPill tone={product.match === 'unconfirmed' ? 'warning' : 'success'} label={say(MATCH_KEY[product.match])} />
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** What the expert asked for, when he was specific. */
+function NeedBlock({ item }: { item: MaterialItem }) {
+  const { t } = useTranslation();
+  const say = t as unknown as Say;
+  const specs = specsText(item.needSpecs);
+  if (!item.needBrand && !item.needModel && !specs && !item.needNote) return null;
+  return (
+    <View style={{ gap: 2 }}>
+      <AppText variant="label" tone="muted">{say('materials.needTitle')}</AppText>
+      {item.needBrand ? <AppText variant="caption">{say('materials.productBrand', { brand: item.needBrand })}</AppText> : null}
+      {item.needModel ? <AppText variant="caption">{say('materials.productModel', { model: item.needModel })}</AppText> : null}
+      {specs ? <AppText variant="caption">{specs}</AppText> : null}
+      {item.needNote ? <AppText variant="caption">{item.needNote}</AppText> : null}
+    </View>
+  );
+}
 
 /**
  * The materials the expert fetched from a shop for this booking. The customer pays only for what is used, at the
@@ -40,6 +111,9 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
   const [chosenShop, setChosenShop] = useState<string | null>(null);
   const [fulfilment, setFulfilment] = useState<MaterialFulfilment>('pickup');
   const [showShops, setShowShops] = useState(false);
+  // "Something looks wrong" on a local purchase: the line that is open and what the customer wrote.
+  const [flagFor, setFlagFor] = useState<string | null>(null);
+  const [flagText, setFlagText] = useState('');
 
   const load = useCallback(async () => {
     const materials = await client.caseMaterials(caseId);
@@ -58,6 +132,45 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
     setError(null);
     try {
       await client.decideMaterial(itemId, approve);
+      await load();
+    } catch (e) {
+      setError(say(getBookingErrorMessageKey(e)));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function approveLocal(item: MaterialItem) {
+    setBusy(`${item.id}:true`);
+    setError(null);
+    try {
+      await client.approveLocalMaterial(item.id, item.proposedTotalPaise ?? undefined);
+      await load();
+    } catch (e) {
+      setError(say(getBookingErrorMessageKey(e)));
+      await load().catch(() => undefined);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function openReceipt(path: string) {
+    setError(null);
+    try {
+      const url = await client.materialReceiptUrl(path);
+      if (url) await Linking.openURL(url);
+    } catch (e) {
+      setError(say(getBookingErrorMessageKey(e)));
+    }
+  }
+
+  async function sendFlag(itemId: string) {
+    setBusy(`${itemId}:flag`);
+    setError(null);
+    try {
+      await client.flagLocalPurchase(itemId, flagText.trim());
+      setFlagFor(null);
+      setFlagText('');
       await load();
     } catch (e) {
       setError(say(getBookingErrorMessageKey(e)));
@@ -99,9 +212,22 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
     }
   }
 
+  const LocalBlock = ({ bought }: { bought: boolean }) => (
+    <View style={{ gap: 2 }}>
+      <AppText variant="bodyStrong" tone="danger">
+        {say('materials.localLabel')}
+      </AppText>
+      {bought ? null : (
+        <AppText variant="caption" tone="muted">
+          {say('materials.localBody')}
+        </AppText>
+      )}
+    </View>
+  );
   const items = (data?.items ?? []).filter((i) => i.status !== 'cancelled');
   if (items.length === 0) return null;
-  const proposals = items.filter((i) => i.proposalPending);
+  // Local-shop proposals are approved one by one; partner-shop proposals go through the shop approval panel.
+  const proposals = items.filter((i) => i.proposalPending && i.source !== 'local');
   const proposedShopId = proposals[0]?.proposedShopId ?? null;
   const selectedShop = chosenShop ?? proposedShopId;
   const selectedOption = options.find((o) => o.shopId === selectedShop) ?? null;
@@ -122,20 +248,43 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
           {error}
         </AppText>
       ) : null}
+      {data?.blockedByStaff ? (
+        <AppText variant="caption" tone="danger">
+          {say('materials.staffReview')}
+        </AppText>
+      ) : null}
       {proposals.length > 0 ? (
         <View style={{ gap: spacing.md, borderWidth: 2, borderColor: colors.primary, borderRadius: radius.md, padding: spacing.md }}>
           <AppText variant="heading" accessibilityRole="header">
             {say('materials.proposeTitle')}
           </AppText>
           <AppText tone="muted">{say('materials.proposeBody')}</AppText>
-          {proposals.map((i) => (
-            <View key={i.id} style={[styles.rowBetween, { gap: spacing.md }]}>
-              <AppText style={{ flex: 1 }}>
-                {getLocalizedText({ en: i.nameEn, hi: i.nameHi }, language)} × {i.qtyNeeded} {say(`proShop.units.${i.unit}`)}
-              </AppText>
-              {i.proposedUnitPricePaise != null ? <AppText variant="bodyStrong">{formatRupees(Math.round(i.proposedUnitPricePaise * i.qtyNeeded))}</AppText> : null}
-            </View>
-          ))}
+          {proposals.map((i) => {
+            const optLine = selectedOption?.lines.find((l) => l.partId === i.partId) ?? null;
+            const product: ProductInfo =
+              optLine && selectedShop !== proposedShopId
+                ? { name: optLine.productName, brand: optLine.brand, model: optLine.model, specs: optLine.specs, photo: optLine.photo, match: optLine.match }
+                : {
+                    name: i.productName,
+                    brand: i.productBrand,
+                    model: i.productModel,
+                    specs: i.productSpecs,
+                    photo: i.productPhoto,
+                    match: optLine?.match ?? null,
+                  };
+            return (
+              <View key={i.id} style={{ gap: spacing.xs }}>
+                <View style={[styles.rowBetween, { gap: spacing.md }]}>
+                  <AppText style={{ flex: 1 }}>
+                    {getLocalizedText({ en: i.nameEn, hi: i.nameHi }, language)} × {i.qtyNeeded} {say(`proShop.units.${i.unit}`)}
+                  </AppText>
+                  {i.proposedUnitPricePaise != null ? <AppText variant="bodyStrong">{formatRupees(Math.round(i.proposedUnitPricePaise * i.qtyNeeded))}</AppText> : null}
+                </View>
+                <NeedBlock item={i} />
+                <ProductBlock product={product} />
+              </View>
+            );
+          })}
           <AppText variant="bodyStrong">
             {say('materials.proposeShop', { name: selectedOption?.name ?? proposals[0]?.proposedShopName ?? '' })}
             {selectedOption ? ` · ${say('materials.proposeDistance', { km: (selectedOption.distanceM / 1000).toFixed(1) })}` : ''}
@@ -198,6 +347,9 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
                         {say('materials.proposeDistance', { km: (o.distanceM / 1000).toFixed(1) })} · {formatRupees(o.totalPaise)} · {o.allCovered ? say('materials.hasAll') : say('materials.hasSome', { count: o.lines.filter((l) => l.enough).length, total: o.lines.length })}
                         {o.openNow === false ? ` · ${say('materials.closedNow')}` : ''}
                       </AppText>
+                      {o.lines.map((l) => (
+                        <ProductBlock key={l.partId} product={{ name: l.productName, brand: l.brand, model: l.model, specs: l.specs, photo: l.photo, match: l.match }} />
+                      ))}
                     </Pressable>
                   ))
                 : null}
@@ -213,6 +365,69 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
         </View>
       ) : null}
       {items.map((i) => {
+        const localDetails = (item: MaterialItem) => {
+          const purchased = ['issued', 'partially_consumed', 'consumed'].includes(item.status);
+          return (
+            <View style={{ gap: spacing.xs }}>
+              {item.proposalPending ? (
+                <View style={{ gap: spacing.xs }}>
+                  {item.localShopName ? <AppText variant="bodyStrong">{say('materials.localShop', { name: item.localShopName })}</AppText> : null}
+                  {item.localShopArea ? <AppText variant="caption" tone="muted">{item.localShopArea}</AppText> : null}
+                  {item.proposedTotalPaise != null ? (
+                    <AppText variant="caption" tone="muted">
+                      {say('materials.localUpTo', { amount: formatRupees(item.proposedTotalPaise), qty: `${item.qtyNeeded} ${say(`proShop.units.${item.unit}`)}` })}
+                    </AppText>
+                  ) : null}
+                  {item.estUnitPricePaise != null ? (
+                    <AppText variant="caption" tone="muted">
+                      {say('materials.localTypical', { amount: formatRupees(item.estUnitPricePaise) })}
+                    </AppText>
+                  ) : null}
+                  <Button label={say('materials.localApprove')} loading={busy === `${item.id}:true`} disabled={busy !== null} onPress={() => void approveLocal(item)} />
+                  <Button variant="secondary" label={say('materials.localDecline')} loading={busy === `${item.id}:false`} disabled={busy !== null} onPress={() => void decide(item.id, false)} />
+                </View>
+              ) : null}
+              {item.status === 'approved_local' ? (
+                <AppText variant="caption" tone="muted">
+                  {say('materials.localWaiting')}
+                </AppText>
+              ) : null}
+              {purchased || item.status === 'disputed' ? (
+                <View style={{ gap: spacing.xs }}>
+                  {item.receiptAmountPaise != null ? (
+                    <AppText variant="caption" tone="muted">
+                      {say('materials.localReceiptAmount', { amount: formatRupees(item.receiptAmountPaise) })}
+                    </AppText>
+                  ) : null}
+                  {item.receiptPath ? (
+                    <Button variant="secondary" label={say('materials.localViewReceipt')} onPress={() => void openReceipt(item.receiptPath as string)} />
+                  ) : null}
+                  {item.issuePricePaise != null ? (
+                    <AppText variant="caption" tone="muted">
+                      {say('materials.localCharged', { amount: formatRupees(item.issuePricePaise) })}
+                    </AppText>
+                  ) : null}
+                  {item.status === 'disputed' ? (
+                    <AppText variant="caption" tone="danger">
+                      {say('materials.localFlagged')}
+                    </AppText>
+                  ) : flagFor === item.id ? (
+                    <View style={{ gap: spacing.sm }}>
+                      <TextField label={say('materials.localFlag')} helper={say('materials.localFlagHint')} value={flagText} onChangeText={setFlagText} multiline maxLength={500} />
+                      <Button label={say('materials.localFlagSend')} loading={busy === `${item.id}:flag`} disabled={busy !== null || flagText.trim().length < 3} onPress={() => void sendFlag(item.id)} />
+                    </View>
+                  ) : (
+                    <Pressable accessibilityRole="button" onPress={() => setFlagFor(item.id)} style={{ alignSelf: 'flex-start', paddingVertical: spacing.xs }}>
+                      <AppText variant="label" tone="primary" style={{ textDecorationLine: 'underline' }}>
+                        {say('materials.localFlag')}
+                      </AppText>
+                    </Pressable>
+                  )}
+                </View>
+              ) : null}
+            </View>
+          );
+        };
         const name = getLocalizedText({ en: i.nameEn, hi: i.nameHi }, language);
         const unit = say(`proShop.units.${i.unit}`);
         return (
@@ -223,6 +438,26 @@ export function MaterialsCard({ caseId, live }: { caseId: string; live: boolean 
               </AppText>
               <StatusPill tone={TONE[i.status] ?? 'neutral'} label={say(`materials.status.${i.status}`)} />
             </View>
+            {i.source === 'local' ? <LocalBlock bought={!!i.receiptPath} /> : null}
+            <NeedBlock item={i} />
+            {i.source === 'local' ? (
+              i.localProduct || i.productBrand || i.productModel ? (
+                <ProductBlock product={{ name: i.localProduct ?? i.productName, brand: i.productBrand, model: i.productModel, specs: i.productSpecs, photo: i.productPhoto }} />
+              ) : null
+            ) : (
+              <ProductBlock product={{ name: i.productName, brand: i.productBrand, model: i.productModel, specs: i.productSpecs, photo: i.productPhoto }} />
+            )}
+            {i.blocked ? (
+              <View style={{ gap: 2 }}>
+                <AppText variant="bodyStrong" tone="danger">
+                  {say('materials.blockedTitle')}
+                </AppText>
+                <AppText variant="caption" tone="muted">
+                  {say('materials.declinedBanner')}
+                </AppText>
+              </View>
+            ) : null}
+            {i.source === 'local' ? localDetails(i) : null}
             {i.qtyConsumed > 0 && i.issuePricePaise != null ? (
               <AppText variant="caption" tone="muted">
                 {say('materials.used', { qty: i.qtyConsumed, amount: formatRupees(Math.round(i.qtyConsumed * i.issuePricePaise)) })} · {say('materials.each', { amount: formatRupees(i.issuePricePaise) })}
