@@ -38,6 +38,13 @@
       "expo-secure-store",
       "expo-localization",
       [
+        "expo-notifications",
+        {
+          "color": "#1D3B6F",
+          "defaultChannel": "default"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Fixzeo uses your location to fill in your address and show where your expert is."
