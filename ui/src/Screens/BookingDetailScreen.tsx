@@ -206,8 +206,8 @@ export function BookingDetailScreen() {
               <AppText accessibilityLiveRegion="polite">{t('bookings.photos.failed')}</AppText>
             </Panel>
           ) : null}
-          {/* Parts the expert says he is bringing: a hint at the list price, billed only if used. */}
-          {live && live.bringing.length && ['accepted', 'en_route', 'arrived'].includes(live.status) ? (
+          {/* Inspection jobs: parts the expert says he is bringing, a hint at the quote price. A Direct Service has one material flow (below) instead. */}
+          {b.jobType !== 'quick_fix' && live && live.bringing.length && ['accepted', 'en_route', 'arrived'].includes(live.status) ? (
             <Panel style={{ gap: spacing.sm }}>
               <AppText variant="bodyStrong">{t('bookings.bringing.title', { name: (live.pro?.name ?? '').replace(/ \(demo\)$/, '').split(' ')[0] })}</AppText>
               {live.bringing.map((p, k) => (

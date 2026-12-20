@@ -1,4 +1,4 @@
-import { createRandomUuid, detectHazard, isBookingError, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService } from '@fixzeo/api-client';
+import { createRandomUuid, detectHazard, isBookingError, matchProblem, useBookingClient, type CasePhotoInput, type CatalogService, type SlotAvailability } from '@fixzeo/api-client';
 import {
   type BookableTrade,
   getBookingErrorMessageKey,
@@ -488,7 +488,7 @@ export function ReviewBookingScreen() {
   const { t } = useTranslation();
   const { language } = useLanguage();
   const { spacing, colors, radius, shadows } = useTheme();
-  const { draft, homes, home, loading, setHome, lines, diagnosisService, total, reset, catalog, setSlot, setNow } = useBookingDraft();
+  const { draft, homes, home, loading, setHome, lines, diagnosisService, total, reset, catalog, setSlot, setNow, setDescription } = useBookingDraft();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Instant: a full-screen "finding an expert" while the booking is sent, and "none" when nobody can come now.
@@ -496,6 +496,8 @@ export function ReviewBookingScreen() {
   const [phase, setPhase] = useState<'summary' | 'when' | 'searching' | 'none'>('summary');
   const [noneMessage, setNoneMessage] = useState<string | null>(null);
   const [instantBlocked, setInstantBlocked] = useState(false);
+  // Direct Service only: today's slots, marked by whether an expert could really take them.
+  const [serverSlots, setServerSlots] = useState<SlotAvailability[] | null>(null);
   // Five open bookings is the limit: say so here, before the customer checks out.
   const [tooManyOpen, setTooManyOpen] = useState(false);
   useEffect(() => {
@@ -522,19 +524,50 @@ export function ReviewBookingScreen() {
   // Instant is offered for quick fixes and for a described problem (the expert comes, quotes, then works); an appliance list is slots only.
   const quick = draft.mode === 'quick' || (isProblem && !isAppliances);
   const isNow = draft.when === 'now' && quick && !instantBlocked;
-  const needsDefault = !!draft.trade && !draft.slotStart && !(draft.when === 'now' && quick);
-  // The first choice is Instant (quick fixes); otherwise the first free time. The customer can change it below.
+  // A Direct Service (picked from the service list): Book Now, or a slot today. No other day.
+  const direct = draft.mode === 'quick';
+  const needsDefault = !!draft.trade && !draft.slotStart && !isNow;
+  // Book Now is the first choice; when nobody is free it is the first slot an expert can take. The customer can change it.
   useEffect(() => {
     if (!needsDefault) return;
     if (quick && !instantBlocked) {
       setNow();
       return;
     }
+    if (direct) {
+      const first = serverSlots?.find((s) => s.available);
+      if (first) setSlot(first.start);
+      return;
+    }
     const first = getBookableSlotDays(new Date(), CUSTOMER_SLOT_DAYS_AHEAD)
       .flatMap((d) => d.slots)
       .find((s) => s.available);
     if (first) setSlot(first.start);
-  }, [needsDefault, quick, instantBlocked, setNow, setSlot]);
+  }, [needsDefault, quick, direct, instantBlocked, serverSlots, setNow, setSlot]);
+  // Before the customer chooses, ask the server who can come now and which slots today an expert covers.
+  const tradeForCheck = draft.trade;
+  const homeForCheck = home?.id;
+  useEffect(() => {
+    if (!direct || phase !== 'when' || !tradeForCheck || !homeForCheck) return;
+    let live = true;
+    client
+      .nowAvailability(homeForCheck, tradeForCheck)
+      .then((a) => {
+        if (!live) return;
+        if (a !== 'available') {
+          setInstantBlocked(true);
+          setNoneMessage(a === 'no_service_area' ? t('timing.noArea') : t('book.errors.no_expert_nearby'));
+        }
+      })
+      .catch(() => undefined);
+    client
+      .slotAvailability(homeForCheck, tradeForCheck)
+      .then((slots) => live && setServerSlots(slots))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [client, direct, phase, tradeForCheck, homeForCheck, t]);
 
   if (!draft.trade) {
     return (
@@ -713,6 +746,8 @@ export function ReviewBookingScreen() {
         <View style={{ marginTop: spacing.md }}>
           <HowSoon
             quick={quick}
+            direct={direct}
+            serverSlots={serverSlots}
             pricePaise={total}
             instantBlocked={instantBlocked}
             isNow={isNow}
@@ -835,6 +870,18 @@ export function ReviewBookingScreen() {
               </AppText>
             </Pressable>
           </View>
+        ) : null}
+
+        {direct ? (
+          <TextField
+            label={t('checkout.noteLabel')}
+            placeholder={t('checkout.notePlaceholder')}
+            value={draft.description}
+            onChangeText={setDescription}
+            multiline
+            maxLength={500}
+            textAlignVertical="top"
+          />
         ) : null}
 
         <PhotoPicker photos={photos} onChange={setPhotos} />

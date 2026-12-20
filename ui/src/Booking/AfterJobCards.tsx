@@ -1,11 +1,11 @@
-import { BAD_RATING_TAGS, GOOD_RATING_TAGS, useBookingClient, usePolling, type Booking, type LiveStatus } from '@fixzeo/api-client';
+import { BAD_RATING_TAGS, GOOD_RATING_TAGS, useBookingClient, usePolling, type Booking, type JobBill, type LiveStatus } from '@fixzeo/api-client';
 import { ChoiceChip, getBookingErrorMessageKey, isBookableTrade, useBookingDraft } from '@fixzeo/app-shell';
 import { useTranslation } from '@fixzeo/i18n';
 import { formatRupees } from '@fixzeo/shared';
 import { AppText, Button, TextField, useTheme } from '@fixzeo/ui';
 import { useRouter } from 'expo-router';
 import { CircleCheck, Repeat, ShieldAlert, Star, Wallet } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { IconBadge, Panel } from '../Components/Surfaces';
@@ -30,35 +30,58 @@ export function AfterJobSection({ booking, live, onChanged }: { booking: Booking
   );
 }
 
+/** The bill, split into service charge, priority fee and the materials that were actually used, and whether it is paid. */
 function PaymentCard({ booking }: { booking: Booking }) {
+  const client = useBookingClient();
   const { t } = useTranslation();
   const { colors, spacing } = useTheme();
-  // What the customer pays in cash: the bill plus any priority fee added to get a faster expert.
-  const amount = (booking.estimatePaise ?? 0) > 0 ? (booking.estimatePaise ?? 0) + booking.priorityPaise : 0;
-  if (amount <= 0) return null;
-  if (booking.payment?.status === 'captured') {
-    return (
-      <Panel style={{ backgroundColor: colors.successSoft }}>
-        <View style={[styles.row, { gap: spacing.md }]}>
-          <IconBadge icon={<CircleCheck color={colors.onPrimary} size={20} />} size={40} tone="solid" />
-          <AppText variant="bodyStrong" style={{ flex: 1, color: colors.success }}>
-            {t('bookings.after.paid', { amount: formatRupees(booking.payment.totalPaise) })}
-          </AppText>
-        </View>
-      </Panel>
-    );
-  }
+  const [bill, setBill] = useState<JobBill | null>(null);
+  const load = useCallback(async () => {
+    try {
+      setBill(await client.jobBill(booking.id));
+    } catch {
+      // The server did not answer: keep what is shown; it is looked up again shortly.
+    }
+  }, [client, booking.id]);
+  // The amount can still change while the expert closes the materials, so look again until it is paid.
+  usePolling(load, 6000, bill?.status !== 'paid');
+  if (!bill || bill.totalPaise <= 0) return null;
+  const paid = bill.status === 'paid';
+  const line = (label: string, paise: number, strong = false) => (
+    <View key={label} style={[styles.rowBetween, { gap: spacing.md }]}>
+      <AppText variant={strong ? 'bodyStrong' : 'body'} tone={strong ? 'default' : 'muted'}>
+        {label}
+      </AppText>
+      <AppText variant={strong ? 'bodyStrong' : 'body'} style={{ fontVariant: ['tabular-nums'] }}>
+        {formatRupees(paise)}
+      </AppText>
+    </View>
+  );
   return (
-    <Panel selected>
+    <Panel selected={!paid} style={paid ? { backgroundColor: colors.successSoft } : undefined}>
       <View style={[styles.row, { gap: spacing.md }]}>
-        <IconBadge icon={<Wallet color={colors.primary} size={20} />} size={40} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="heading" accessibilityRole="header">
-            {t('bookings.after.payTitle')}
-          </AppText>
-          <AppText>{t('bookings.after.payCash', { amount: formatRupees(amount) })}</AppText>
-        </View>
+        <IconBadge
+          icon={paid ? <CircleCheck color={colors.onPrimary} size={20} /> : <Wallet color={colors.primary} size={20} />}
+          size={40}
+          tone={paid ? 'solid' : 'soft'}
+        />
+        <AppText variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+          {paid ? t('bookings.bill.paid') : t('bookings.bill.title')}
+        </AppText>
       </View>
+      <View style={{ gap: spacing.xs, marginTop: spacing.md }}>
+        {line(t('bookings.bill.labour'), bill.labourPaise)}
+        {bill.partsPaise > 0 ? line(t('bookings.bill.parts'), bill.partsPaise) : null}
+        {bill.priorityPaise > 0 ? line(t('bookings.bill.priority'), bill.priorityPaise) : null}
+        {bill.materialsPaise > 0 ? line(t('bookings.bill.materials'), bill.materialsPaise) : null}
+        {bill.localMaterialsPaise > 0 ? line(t('bookings.bill.localMaterials'), bill.localMaterialsPaise) : null}
+        {line(t('bookings.bill.total'), bill.totalPaise, true)}
+      </View>
+      {paid ? null : (
+        <AppText variant="caption" tone="muted" style={{ marginTop: spacing.sm }}>
+          {bill.openMaterials > 0 ? t('bookings.bill.open') : t('bookings.bill.due')}
+        </AppText>
+      )}
     </Panel>
   );
 }
